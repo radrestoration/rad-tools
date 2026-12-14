@@ -13,7 +13,7 @@ Shared build tools for the Rad Restoration retro ports.
 | [`mk/port.mk`](mk/port.mk), [`release.mk`](release.mk) | The Makefile plumbing: finding rad-tools, `make release` / `publish` / `check-release`. |
 | [`docs/`](docs/) | [`RELEASE-CHECKLIST.md`](docs/RELEASE-CHECKLIST.md), [`PORTING-NOTES.md`](docs/PORTING-NOTES.md) (lessons for each direction). |
 | [`templates/`](templates/) | Starters for a new port: `bbc2c64`, `c642bbc` (`new-port.py` makes one: wired to the kit, with release.mk, tests, NOTES.md, the README layout). |
-| `sim/sim6502.py`, `c64-on-bbc/sim/bbcos.py`, `c64-on-bbc/snd.py`, `pds2ca65` | Symlinks to the moved files in `common/`, so ports and stand-ins that name the old paths keep working. |
+| `sim/sim6502.py`, `util/toolcfg.py`, `c64-on-bbc/sim/bbcos.py`, `c64-on-bbc/snd.py`, `pds2ca65` | Symlinks to the moved files in `common/`, so ports and stand-ins that name the old paths keep working. |
 
 `make_shim.py --refresh tools` rewrites a port's stand-ins after a module moves.  Every port finds rad-tools the same way: Python through its generated `tools/radtools.py` (`make_shim.py --bootstrap`) and stand-ins, Make through the snippet at the top of
 `mk/port.mk`: `RAD_TOOLS` in the environment or `tools.cfg`, else a `tools/rad-tools` (or `rad-tools`) folder beside any folder above the port.  No path to it is written in a port.
@@ -22,34 +22,47 @@ Shared build tools for the Rad Restoration retro ports.
 
 | | |
 |---|---|
-| [`release.mk`](release.mk) | `make release` and `make publish TAG=vX.Y.Z` for a port's GitHub releases. Include it from the port's Makefile (variables are listed at the top of the file). |
+| [`mk/port.mk`](mk/port.mk) | What a port's Makefile includes: `make release`, `make publish`, `make check-release` (through `release.mk`) and `RELEASE_HELP` for `make help`. The snippet a port uses to find rad-tools is at the top of the file. |
+| [`release.mk`](release.mk) | `make release` and `make publish TAG=vX.Y.Z` for a port's GitHub releases (variables are listed at the top of the file). Included by `mk/port.mk`. |
+| [`make_shim.py`](make_shim.py) | Writes a port's stand-in for a shared module (`make_shim.py REL OUT [EXTRA]`), rewrites a port's stand-ins after a module moves (`--refresh TOOLS_DIR`), and writes its `tools/radtools.py` (`--bootstrap OUT [DIR...]`). |
+| [`common/sim6502.py`](common/sim6502.py) | Headless NMOS 6502 interpreter for tests (documented opcodes, cycle counts, traps, write hooks, sideways-RAM banks). `PlatformCPU` adds the C64 (all-RAM, KERNAL, keyboard, jiffy) and BBC Master (shadow RAM) memory models. |
+| [`common/simbbc.py`](common/simbbc.py) | BBC Master model for tests: banks, shadow RAM, ULA palette, 6845, VIA timers and the OS IRQ entry, keyboard, OS stubs. |
+| [`common/simc64.py`](common/simc64.py) | A C64 for headless tests (PAL or NTSC frame timing, a PRG and VICE labels loaded, keys and joystick held for chosen frames). |
+| [`common/toolcfg.py`](common/toolcfg.py) | Tool names for Python build scripts: environment, else the port's `tools.cfg`, else PATH. |
+| [`common/soundmap.py`](common/soundmap.py) | SN76489 <-> SID numbers and tables (clocks, frequency conversion). |
+| [`common/palette.py`](common/palette.py), [`common/modes.py`](common/modes.py) | BBC 8 <-> C64 16 colour maps; MODE <-> VIC-II helpers and pixel packing. |
+| [`common/shot.py`](common/shot.py), [`common/c64shot.py`](common/c64shot.py) | Screen memory -> PNG, BBC and C64. |
+| [`common/levelselect.py`](common/levelselect.py) | Start a game at any level. |
+| [`common/asm/bbc_mode2_text.s`](common/asm/bbc_mode2_text.s) | ca65: text on a BBC MODE 2 shadow screen in the port's own font, no OS text (from the Populous port). |
+| [`common/pds2ca65/`](common/pds2ca65/) | Translator from PDS (P.D.Systems 6502 cross assembler) source to ca65, and its linker. Has its own README and tests. |
 | [`bbc/dfs.py`](bbc/dfs.py) | BBC DFS `.ssd` / double-sided `.dsd` writer (catalogue in the order DFS expects), placing files on the two sides within DFS's limits (31 files, 800 sectors a side), and a reader for tests. |
 | [`bbc/disc.py`](bbc/disc.py) | BBC disc builder driven by a small description in the port (files, load addresses, sides, loader steps): places files on one or two sides, assembles the shared loader for each step list, writes the `.ssd` / `.dsd`, and the name tables a game reads. |
 | [`bbc/loader.s`](bbc/loader.s) | The shared boot / level loader (ca65, assembled by `disc.py`): OS commands (`*LOAD`, `*SRLOAD`, `*RUN`), LZ4 unpack into RAM or a sideways bank, copy a picture to the shadow screen, call into a bank, start. |
 | [`bbc/disctest.py`](bbc/disctest.py) | Disc tests: catalogue checks (limits, order, boot option, files) and a Master model with a stand-in OS that runs a loader against the files read back from the image. |
 | [`bbc/lz4pack.py`](bbc/lz4pack.py) | LZ4 block compressor / reference decompressor for the loader's `unpack` step. |
-| [`c64-on-bbc/`](c64-on-bbc/) | Running original C64 game logic on the BBC: translate and patch (`translate.py`, `zpmap.py`, `c64.py`), the 6502 hardware layer (`hal/`: chip block, input, tick, SID -> SN), and sim6502 test support (`sim/`: Master models, `logicsim`, `equiv`, `chain`). From Alien 3 and Altered Beast. See its README and HAL.md. |
 | [`bbc/osload.inc`](bbc/osload.inc) | ca65: calling OSFILE from a BBC Master program that has taken the machine over (OS zero page and chip settings swapped back in around the call, shadow-RAM staging) and copying the loaded file into a sideways RAM bank. From the Alien 3 port. |
-
 | [`bbc/detok.py`](bbc/detok.py) | BBC BASIC detokeniser (lists a tokenised program; used to read the originals' front ends). |
-| [`sim/sim6502.py`](sim/sim6502.py) | Headless NMOS 6502 interpreter for tests (documented opcodes, cycle counts, traps, write hooks, sideways-RAM banks). `PlatformCPU` adds the C64 (all-RAM, KERNAL, keyboard, jiffy) and BBC Master (shadow RAM) memory models. |
-| [`util/toolcfg.py`](util/toolcfg.py) | Tool names for Python build scripts: environment, else the port's `tools.cfg`, else PATH. |
-| [`pds2ca65/`](pds2ca65/) | Translator from PDS (P.D.Systems 6502 cross assembler) source to ca65, and its linker. Has its own README and tests. |
-| [`make_shim.py`](make_shim.py) | Writes a port's stand-in module (see below). |
+| [`c64/`](c64/) | `target.py` (the Target description), `timing.s` / `timing.py` (PAL / NTSC detection and 50 Hz pacing), `sid.s` / `sidtab.py` (SID driver, frequency tables, tune builder), `d64.py` / `prg.py` (.d64 and PRG writers), `loader/kload.s` (KERNAL loader). See its README. |
+| [`c64-on-bbc/`](c64-on-bbc/) | Running original C64 game logic on the BBC: translate and patch (`translate.py`, `zpmap.py`, `c64.py`), the 6502 hardware layer (`hal/`: chip block, input, tick, SID -> SN), and test support (`sim/`: `logicsim`, `equiv`, `chain`). From Alien 3 and Altered Beast. See its README and HAL.md. |
+| [`docs/`](docs/) | `PORTING-NOTES.md` (what the ports learned) and `RELEASE-CHECKLIST.md` (what `make check-release` checks, and the rest by hand). |
+| [`templates/new-port.py`](templates/new-port.py) | Makes a new port from `templates/bbc2c64` or `templates/c642bbc`, with its stand-ins and `tools/radtools.py`. |
 
-A port finds this folder through `RAD_TOOLS`: set in the environment, else `RAD_TOOLS=/path/to/rad-tools` in the port's `tools.cfg` (one setting for its Makefile and its Python scripts; each port's `tools.cfg.tmpl` shows it), else `~/retro/tools/rad-tools`, beside the ports folder.
+A port finds this folder through `RAD_TOOLS`: set in the environment, else `RAD_TOOLS=/path/to/rad-tools` in the port's `tools.cfg` (one setting for its Makefile and its Python scripts; each port's `tools.cfg.tmpl` shows it), else a `tools/rad-tools` (or `rad-tools`) folder beside any folder above the port.
 Without it, `make release` says so and every other target still works.
 
-## Using release.mk
+## Using mk/port.mk
 
 ```make
+-include tools.cfg
+tilde = $(patsubst ~%,$(HOME)%,$(1))
+RAD_TOOLS ?= $(firstword $(wildcard ../tools/rad-tools ../../tools/rad-tools ../../../tools/rad-tools ../rad-tools))
+override RAD_TOOLS := $(call tilde,$(RAD_TOOLS))
 RELEASE_NAME := MyPort-C64          # first line of VERSION.txt
-RELEASE_ZIPS := $(ZIP)              # the zips a release ships
-RAD_TOOLS ?= ../../tools/rad-tools
--include $(RAD_TOOLS)/release.mk
-ifeq ($(wildcard $(RAD_TOOLS)/release.mk),)
-release publish:
-	@echo "$@: needs the rad-tools folder in ~/retro/tools (or RAD_TOOLS=/path/to/rad-tools)" >&2; exit 1
+RELEASE_ZIPS  = $(ZIP)              # the zips a release ships
+-include $(RAD_TOOLS)/mk/port.mk
+ifndef RAD_PORT_MK
+release publish check-release:
+	@echo "$@: needs rad-tools (RAD_TOOLS=/path/to/rad-tools in tools.cfg, or a tools/rad-tools folder beside the ports)" >&2; exit 1
 endif
 ```
 
@@ -59,9 +72,9 @@ Optional variables: `RELEASE_BUILD_CMD` (how the zips are built; ports that isol
 
 ## Using the BBC pieces
 
-Python: `sys.path.insert(0, '<rad-tools>/bbc'); import dfs` - `dfs.build_ssd`, `dfs.build_dsd(side0, side2, ...)`, `dfs.place(fixed, files, first=)`, `dfs.dfs_path(side, name)` (`:2.NAME` + RETURN), `dfs.read_image(path)`.
+Python: `radtools.use('bbc'); import dfs` (or `sys.path.insert(0, '<rad-tools>/bbc')`) - `dfs.build_ssd`, `dfs.build_dsd(side0, side2, ...)`, `dfs.place(fixed, files, first=)`, `dfs.dfs_path(side, name)` (`:2.NAME` + RETURN), `dfs.read_image(path)`.
 
-Assembler: see the parameter list at the top of `osload.inc` (a port defines six `OSL_*` symbols, then expands `OSLOAD_VARS`, `OSLOAD_RESIDENT` (below $3000), `OSLOAD_SAVE`, `OSLOAD_LOAD` in the segments it chooses). `ports/alien3/bbc/osparams.inc` is a worked example. The level-loading policy (which files, in which bank) stays in the port.
+Assembler: see the parameter list at the top of `osload.inc` (a port defines six `OSL_*` symbols, then expands `OSLOAD_VARS`, `OSLOAD_RESIDENT` (below $3000), `OSLOAD_SAVE`, `OSLOAD_LOAD` in the segments it chooses). The Alien 3 port's `bbc/osparams.inc` is a worked example. The level-loading policy (which files, in which bank) stays in the port.
 
 ### Building a disc from a port
 
@@ -75,23 +88,28 @@ open('GAME.dsd', 'wb').write(d.build())
 ```
 
 The loader steps and every option are listed at the top of `bbc/disc.py`; `tests/test_disc.py` is a worked example of each.
-`disctest.py` checks the result headless (`Image`, `check_catalogue`, `Master.run_loader`). Needs ca65/ld65 (`CC65_HOME`, else `tools.cfg`, else `~/retro/emulators/cc65`).
+`disctest.py` checks the result headless (`Image`, `check_catalogue`, `Master.run_loader`). Needs ca65/ld65 (`CC65_HOME` in the environment, else in `tools.cfg`, else `ca65` / `ld65` from PATH).
 
 ## Using the Python modules from a port
 
 A port keeps a small stand-in file with the module's old name (`tools/sim6502.py`, `make_bbc_ssd.py`, `detok.py`, `toolcfg.py`) so its
-scripts' `import sim6502` still work. The stand-in finds rad-tools (`RAD_TOOLS`, else a `tools/rad-tools` beside any folder above it)
-and loads the real module. Make one with `make_shim.py REL OUT [EXTRA]`; EXTRA is a line added at the end, e.g. `CPU = PlatformCPU` for
-a port whose tests use the memory models. Fix the module here, not in a port. Ports that run the translator use
-`~/retro/tools/rad-tools/pds2ca65` directly (a symlink at `~/retro/tools/pds2ca65` keeps old paths working).
+scripts' `import sim6502` still work. The stand-in finds rad-tools the same way as above and loads the real module.
+Make one with `make_shim.py REL OUT [EXTRA]` (e.g. `make_shim.py common/sim6502.py tools/sim6502.py "CPU = PlatformCPU"` for a port whose tests
+use the memory models); `make_shim.py --refresh tools` rewrites them after a module moves. Fix the module here, not in a port.
+Scripts that need a path inside rad-tools (the translator, an `.inc`) import the port's `tools/radtools.py` (`make_shim.py --bootstrap`) and use
+`radtools.RAD` / `radtools.path(...)`, e.g. `radtools.path('common', 'pds2ca65', 'pds2ca65.py')`.
 
 ## Tests
 
 ```
-tests/test_release.sh     release.mk in a throwaway git repo with a local remote and a stub gh
-tests/test_dfs.py         the disc writer, reader and file placement
-tests/test_sim6502.py     the simulator, PlatformCPU, and the port stand-ins
-pds2ca65/tests/           the translator
+tests/test_release.sh                     release.mk in a throwaway git repo with a local remote and a stub gh
+tests/test_common.py                      common/: palette, modes, shots, soundmap, the C64 machine, level select, OS stubs
+tests/test_c64.py                         c64/ (needs ca65 / ld65; checks .d64 files with c1541 when installed)
+tests/test_dfs.py                         the disc writer, reader and file placement
+tests/test_disc.py                        the disc builder and the shared loader (needs ca65 / ld65)
+tests/test_sim6502.py                     the simulator, PlatformCPU, and the port stand-ins
+c64-on-bbc/tests/test_c64_on_bbc.py       c64-on-bbc/ (needs ca65 / ld65)
+common/pds2ca65/tests/test_pds2ca65.py    the translator
 ```
 
 ## Licence
