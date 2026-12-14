@@ -7,8 +7,11 @@
     open('game.d64', 'wb').write(d.image())
     files = read(open('game.d64', 'rb').read())                # {name: bytes} (PRG and SEQ), for tests
 
-Files are laid out on tracks 17 down to 1 then 19 up to 35 with the usual interleave of 10 (3 on track 18's neighbours is not used), the directory on track 18.  The
-result is what c1541 reads: tests/test_c64.py checks it with `c1541 -list` and `-read` when c1541 is installed."""
+Files are laid out the way the 1541's DOS (and so c1541) lays them out: a file starts on the free track nearest the directory (17, 19, 16, 20 ...), its next
+block is 10 sectors on (wrapping one short of the track's length, then the next free one), a full track moves it a track further from the directory.  So
+the image is byte for byte what `c1541 -format "name,id" d64 OUT -write FILE name ...` writes (tests/test_c64.py compares them when c1541 is installed).
+
+    d64.py OUT "name,id" FILE NAME [FILE NAME ...]     the same disk from the command line (names in ASCII, turned into PETSCII as c1541 does)"""
 SECTORS = [21] * 17 + [19] * 7 + [18] * 6 + [17] * 5            # tracks 1-35
 OFFSET = [0]
 for n in SECTORS: OFFSET.append(OFFSET[-1] + n)
@@ -27,30 +30,41 @@ class D64:
     def image(self):
         img = bytearray(TOTAL * 256); used = {t: set() for t in range(1, 36)}
         used[DIR_TRACK] |= {0, 1}
-        def alloc(t_hint):
-            order = list(range(17, 0, -1)) + list(range(19, 36))
-            for t in order:
-                if len(used[t]) < SECTORS[t - 1]:
-                    s = 0
-                    while s in used[t]: s = (s + 1) % SECTORS[t - 1]
-                    return t, s
+        def free(t): return len(used[t]) < SECTORS[t - 1]
+        def first_free(t, s):
+            n = SECTORS[t - 1]
+            for k in range(n):
+                if (s + k) % n not in used[t]: return (s + k) % n
+        def first_block():                                              # the free track nearest the directory, below it first
+            for d in range(1, 35):
+                for t in (DIR_TRACK - d, DIR_TRACK + d):
+                    if 1 <= t <= 35 and free(t): return t, first_free(t, 0)
             raise ValueError('the disk is full')
+        def next_block(t, s):                                           # the 1541's interleave of 10, on this track or the next one out
+            down = t < DIR_TRACK
+            for _ in range(70):
+                if free(t): break
+                if down: t -= 1
+                else: t += 1
+                if t < 1: t, down = DIR_TRACK + 1, False
+                if t > 35: t, down = DIR_TRACK - 1, True
+            else: raise ValueError('the disk is full')
+            n = SECTORS[t - 1]; s += 10
+            if s >= n:
+                s -= n
+                if s: s -= 1
+            return t, first_free(t, s)
         entries = []
+        buf = bytearray(256)        # c1541 writes every block from one buffer: past a file's end, its last block keeps what the block before it left there
         for name, data, ftype in self.files:
             chunks = [data[i:i + 254] for i in range(0, len(data), 254)] or [b'']
-            secs = []; last = None
+            secs = []
             for _ in chunks:
-                t, s = alloc(None)
-                if last is not None and last[0] == t:                      # interleave 10 from the previous sector of this track
-                    cand = (last[1] + 10) % SECTORS[t - 1]
-                    for k in range(SECTORS[t - 1]):
-                        c2 = (cand + k) % SECTORS[t - 1]
-                        if c2 not in used[t]: s = c2; break
-                used[t].add(s); secs.append((t, s)); last = (t, s)
+                t, s = next_block(*secs[-1]) if secs else first_block()
+                used[t].add(s); secs.append((t, s))
             for i, ((t, s), chunk) in enumerate(zip(secs, chunks)):
-                o = _ofs(t, s)
-                if i + 1 < len(secs): img[o], img[o + 1] = secs[i + 1]; img[o + 2:o + 2 + len(chunk)] = chunk
-                else: img[o] = 0; img[o + 1] = len(chunk) + 1; img[o + 2:o + 2 + len(chunk)] = chunk
+                buf[0:2] = secs[i + 1] if i + 1 < len(secs) else (0, len(chunk) + 1); buf[2:2 + len(chunk)] = chunk
+                img[_ofs(t, s):_ofs(t, s) + 256] = buf
             entries.append((name, ftype, secs[0], len(secs)))
         # directory: sectors 18/1.. chained, 8 entries each
         if len(entries) > 144: raise ValueError('too many files')
@@ -89,3 +103,23 @@ def read(image):
                 out[name] = bytes(data)
         t, s = nt, ns
     return out
+
+
+def petscii(name):
+    """an ASCII name as c1541 writes it: lower case letters are PETSCII's unshifted capitals, capitals its shifted ones"""
+    return ''.join(chr(ord(c) - 0x20) if 'a' <= c <= 'z' else chr(ord(c) + 0x80) if 'A' <= c <= 'Z' else c for c in name)
+
+
+def main(argv):
+    if len(argv) < 2 or len(argv) % 2:
+        raise SystemExit('usage: d64.py OUT "name,id" FILE NAME [FILE NAME ...]')
+    name, _, disk_id = argv[1].partition(',')
+    d = D64(petscii(name), petscii(disk_id))
+    for f, n in zip(argv[2::2], argv[3::2]):
+        d.add_prg(petscii(n), open(f, 'rb').read())
+    open(argv[0], 'wb').write(d.image())
+
+
+if __name__ == '__main__':
+    import sys
+    main(sys.argv[1:])

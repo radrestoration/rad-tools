@@ -18,5 +18,10 @@ RAD_PORT_MK := 1
 tilde ?= $(patsubst ~%,$(HOME)%,$(1))
 include $(RAD_TOOLS)/release.mk
 
+# Tools of the kit for a port's recipes (rad-tools is found by then, so no recipe names a path to it):
+#   $(RAD_D64) OUT "name,id" FILE NAME [FILE NAME ...]     c64/d64.py: the .d64 that `c1541 -format "name,id" d64 OUT -write FILE NAME ...` writes, byte for byte
+RAD_PYTHON ?= $(or $(PYTHON),python3)
+RAD_D64 = $(RAD_PYTHON) $(RAD_TOOLS)/c64/d64.py
+
 # `make help` lines for a port to print:   @printf '%b\n' "$(RELEASE_HELP)"
 RELEASE_HELP = make release    the zip(s) named with the version (git describe) + SHA256SUMS -> build/release/ (committed tree only)\nmake publish TAG=vX.Y.Z  tag, push the tag, GitHub release (gh); notes = that section of CHANGELOG.md; DRY=1 to preview\nmake check-release       the mechanical part of docs/RELEASE-CHECKLIST.md (changelog, README, screenshots, clean tree, remote)

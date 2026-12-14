@@ -103,7 +103,14 @@ def test_d64_prg():
             assert open(f'{t}/game.prg', 'rb').read() == files['GAME'], 'c1541 reads our file back'
             chk = subprocess.run(['c1541', '-attach', f'{t}/a.d64', '-validate'], capture_output=True, text=True).stdout + subprocess.run(['c1541', '-attach', f'{t}/a.d64', '-list'], capture_output=True, text=True).stdout
             assert 'blocks free' in chk
-        print('  d64 / prg: BASIC stub, joined blocks, files and a long directory round-trip, c1541 lists and reads the image')
+            # the same disk from c1541 and from d64.py's command line: byte for byte (lay-out, BAM, and what c1541 leaves past a file's end)
+            args, names = [], ['intro', 'Game', 'empty', 'one'] + [f'f{i}' for i in range(8)]
+            blobs = list(files.values()) + [prg.prg(0x1000, os.urandom(97 * i + 1)) for i in range(8)]
+            for i, (n, b) in enumerate(zip(names, blobs)): open(f'{t}/{i}.prg', 'wb').write(b); args += [f'{t}/{i}.prg', n]
+            subprocess.run(['c1541', '-format', 'test disk,ab', 'd64', f'{t}/c.d64'] + [x for f, n in zip(args[::2], args[1::2]) for x in ('-write', f, n)], capture_output=True, check=True)
+            d64.main([f'{t}/m.d64', 'test disk,ab'] + args)
+            assert open(f'{t}/m.d64', 'rb').read() == open(f'{t}/c.d64', 'rb').read(), 'd64.py writes what c1541 writes'
+        print('  d64 / prg: BASIC stub, joined blocks, files and a long directory round-trip, c1541 lists and reads the image, and writes the same image byte for byte')
     else: print('  d64 / prg: round-trip (c1541 not installed: not cross-checked)')
 
 
