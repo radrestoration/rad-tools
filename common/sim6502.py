@@ -73,8 +73,8 @@ for line in _tbl.strip().splitlines():
 
 
 class CPU:
-    def __init__(self):
-        self.m = bytearray(65536)
+    def __init__(self, mem=None):
+        self.m = mem if mem is not None else bytearray(65536)     # (a port's tool may hand in its own 64K bytearray)
         self.a = self.x = self.y = 0
         self.sp = 0xFF
         self.pc = 0
