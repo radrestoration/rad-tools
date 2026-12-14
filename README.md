@@ -8,6 +8,7 @@ Shared build tools for the Rad Restoration retro ports.
 |---|---|
 | [`common/`](common/) | For both directions of a BBC <-> C64 port: `palette.py` (BBC 8 <-> C64 16 colour maps), `modes.py` (MODE <-> VIC-II helpers, pixel packing), `soundmap.py` (SN76489 <-> SID numbers and tables), `shot.py` + `c64shot.py` (screen -> PNG for both machines), `sim6502.py` (the CPU; PlatformCPU), `simbbc.py` (BBC Master model, OS stubs), `simc64.py` (C64 test machine: raster IRQ, CIA, KERNAL), `levelselect.py` (start at any level), `toolcfg.py` (tool names: environment, tools.cfg, PATH), `asm/` (6502 routines: the BBC MODE 2 text routine from Populous), `pds2ca65/` (PDS -> ca65 translator). Tests: `tests/test_common.py`. |
 | [`c64/`](c64/) | The kit for BBC-to-C64 ports behind `target.py`: PAL/NTSC timing (`timing.s`, `timing.py`), a SID driver (`sid.s`, `sidtab.py`), `.d64` / PRG writers, the KERNAL loader. See its README. Tests: `tests/test_c64.py`. |
+| [`pack/`](pack/) | The compressors, one copy of each format a port's loader unpacks (LZSA2, two gamma-coded LZs, two byte-coded LZs; LZ4 stays in `bbc/`). See its README. Tests: `tests/test_pack.py`. |
 | [`bbc/`](bbc/) | For C64-to-BBC ports: disc builder and loader (`disc.py`, `loader.s`, `disctest.py`), OS-call code (`osload.inc`), DFS writer. |
 | [`c64-on-bbc/`](c64-on-bbc/) | Running original C64 logic on the BBC: translate and patch, the 6502 hardware layer, test support. |
 | [`mk/port.mk`](mk/port.mk), [`release.mk`](release.mk) | The Makefile plumbing: finding rad-tools, `make release` / `publish` / `check-release`. |
@@ -105,6 +106,7 @@ Scripts that need a path inside rad-tools (the translator, an `.inc`) import the
 tests/test_release.sh                     release.mk in a throwaway git repo with a local remote and a stub gh
 tests/test_common.py                      common/: palette, modes, shots, soundmap, the C64 machine, level select, OS stubs
 tests/test_c64.py                         c64/ (needs ca65 / ld65; checks .d64 files with c1541 when installed)
+tests/test_pack.py                        pack/ and bbc/lz4pack.py: every compressor decodes back (lzsa2 when lzsa is installed)
 tests/test_dfs.py                         the disc writer, reader and file placement
 tests/test_disc.py                        the disc builder and the shared loader (needs ca65 / ld65)
 tests/test_sim6502.py                     the simulator, PlatformCPU, and the port stand-ins
