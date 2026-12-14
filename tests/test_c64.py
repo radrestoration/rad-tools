@@ -23,7 +23,7 @@ def build(files, extra_src='', org=0x0801):
         srcs = [(f'{RAD}/c64/{f}', f) for f in files]
         if extra_src: open(f'{d}/x.s', 'w').write(extra_src); srcs.append((f'{d}/x.s', 'x.s'))
         for path, name in srcs:
-            o = f'{d}/{os.path.basename(name)}.o'; subprocess.run([f'{CC}/ca65', '-g', '-o', o, path], check=True, capture_output=True, text=True); objs.append(o)
+            o = f'{d}/{os.path.basename(name)}.o'; subprocess.run([f'{CC}/ca65', '-g', '-I', f'{RAD}/c64', '-o', o, path], check=True, capture_output=True, text=True); objs.append(o)
         open(f'{d}/t.cfg', 'w').write('MEMORY { M: start = $%04X, size = $B000, file = "%%O"; ZP: start = $F0, size = $10, type = rw; }\nSEGMENTS { CODE: load = M, type = ro; ZEROPAGE: load = ZP, type = bss; BSS: load = M, type = bss; }\n' % org)
         subprocess.run([f'{CC}/ld65', '-C', f'{d}/t.cfg', '--dbgfile', f'{d}/t.dbg', '-o', f'{d}/t.bin'] + objs, check=True, capture_output=True, text=True)
         sym = {}
@@ -51,7 +51,13 @@ def test_timing_s():
         m.call('c64_timing_reset'); ticks = []
         for _ in range(12): m.call('c64_frame_counts'); ticks.append(m.cpu.c)
         assert ticks == ([1] * 12 if std == 'pal' else [1, 1, 1, 1, 1, 0] * 2), (std, ticks)
-    print('  timing.s: PAL / NTSC detected from the raster; NTSC skips the 6th frame, PAL none')
+    # a port's own variables (C64_TIMING_VARS): in its zero page, read with zero-page instructions
+    code, sym = build([], '.segment "ZEROPAGE"\nmy_ntsc: .res 1\nmy_ncnt: .res 1\nC64_TIMING_VARS = 1\nc64_ntsc = my_ntsc\nc64_ncnt = my_ncnt\n'
+                          '.include "timing.s"\n.export entry\nentry: rts\n')
+    assert sym['c64_ntsc'] == sym['my_ntsc'] < 0x100 and bytes([0xA5, sym['my_ntsc']]) in code
+    m = simc64.C64('ntsc'); m.m[0x801:0x801 + len(code)] = code; m.sym = sym
+    m.call('c64_detect_ntsc', limit=5_000_000); assert m.m[sym['my_ntsc']] == 0x80
+    print('  timing.s: PAL / NTSC detected from the raster; NTSC skips the 6th frame, PAL none; a port\'s own (zero-page) variables')
 
 
 def test_sid():

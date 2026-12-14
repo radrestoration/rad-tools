@@ -7,10 +7,13 @@
 ;   c64_frame_counts    once per frame, from the frame interrupt: carry set if this frame is a 50 Hz tick, clear on the skipped one (NTSC only).  Uses A.
 ;   c64_ncnt            the skip counter (reset it with c64_timing_reset when a game restarts)
 ; Include once; the symbols are exported for linking with ld65, or .include this file into the same unit.
+; A port that keeps the two variables where it has them (in zero page, say) defines C64_TIMING_VARS = 1 and c64_ntsc / c64_ncnt as its own before the .include.
 .export c64_ntsc, c64_ncnt, c64_detect_ntsc, c64_frame_counts, c64_timing_reset
+.ifndef C64_TIMING_VARS
 .segment "BSS"
 c64_ntsc: .res 1
 c64_ncnt: .res 1
+.endif
 .segment "CODE"
 c64_detect_ntsc:
     ldx #0

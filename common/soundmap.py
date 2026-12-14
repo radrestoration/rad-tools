@@ -28,7 +28,7 @@ def sn_period(hz): return max(1, min(1023, round(SN_HZ / hz)))
 def sn_hz(period): return SN_HZ / period
 def sid_reg_from_sn_period(period, clock=CLOCK_PAL): return min(65535, round(SN_HZ / period * 2**24 / clock))
 def sn_period_from_sid_reg(reg, clock=CLOCK_PAL): return max(1, min(1023, round(SN_HZ * 2**24 / clock / reg))) if reg else 1023
-def bbc_pitch_hz(p): return 261.626 * 2 ** ((p - 53) / 48)
+def bbc_pitch_hz(p, middle_c=261.626): return middle_c * 2 ** ((p - 53) / 48)        # (a port that tuned to another middle C passes it)
 def sn_att_for_level(level):
     """SN attenuation (0 loud .. 15 off) for a linear 0-15 level: 2 dB a step, 0 is off"""
     return 15 if level <= 0 else min(15, round(-10 * math.log10(level / 15)))       # (20 log10 ratio dB, 2 dB a step)
