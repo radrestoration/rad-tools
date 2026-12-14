@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """bbc/disc.py (the builder), bbc/loader.s (the loader it assembles) and bbc/disctest.py (the stand-in OS), against each other:
 a single-sided disc with the shadow copy, a call into a bank and a bank start; a double-sided one with pinned and filled sides, drive-qualified names, an LZ4 unpack
-into RAM and a bank, a chained loader run with *RUN, and the refusals (not a Master).   needs ca65/ld65 (CC65_HOME, else ~/retro/emulators/cc65).   usage: test_disc.py"""
+into RAM and a bank, a chained loader run with *RUN, and the refusals (not a Master).   needs ca65/ld65 (CC65_HOME, else on PATH).   usage: test_disc.py"""
 import os, random, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'bbc'))

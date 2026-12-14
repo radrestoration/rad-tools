@@ -3,7 +3,14 @@
 import os, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
 import pds2ca65
-CC = os.path.expanduser(os.environ.get('CC65_HOME', '~/retro/emulators/cc65')) + '/bin'
+def _cc65_bin():
+    import shutil
+    home = os.environ.get('CC65_HOME')
+    if home: return os.path.join(os.path.expanduser(home), 'bin')
+    w = shutil.which('ca65')
+    if not w: sys.exit('needs ca65 / ld65: put them on PATH or set CC65_HOME')
+    return os.path.dirname(w)
+CC = _cc65_bin()
 
 def assemble(src, defs=()):
     """PDS source -> list of (run address, bytes) per ORG block"""

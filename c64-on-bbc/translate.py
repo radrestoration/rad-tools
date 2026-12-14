@@ -14,6 +14,15 @@ fails the build instead of silently patching the wrong thing:
     setaddr(s, name, value)         `NAME = ...` becomes `NAME = value` (an address, or an expression of the port's labels)
 The C64 itself is only named in c64.py; a port's patches are its own data.  See HAL.md for what the 6502 side (hal/) provides."""
 import os, re, subprocess, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'common'))
+import toolcfg
+_SHIM = globals().get('__shim_file__')
+
+
+def _env():
+    """the environment for the tools we run: CC65_HOME from the port's tools.cfg when it is not in the environment (the translator's linker runs ca65 / ld65)"""
+    home = toolcfg.cc65_home(_SHIM)
+    return dict(os.environ, CC65_HOME=home) if home else None
 
 
 def edit(out, name, fn):
@@ -43,15 +52,16 @@ def setaddr(s, name, value):
 
 def run_pds2ca65(rad, include, out, unit, files, check=True, quiet=True, capture=False):
     """translate `files` (PDS source) into out/<unit>.s and the per-file .s; include: where the sources' INCLUDEs are"""
-    cmd = [sys.executable, '-I', f'{rad}/pds2ca65/pds2ca65.py', '-I', include, '-o', out, '--unit', unit] + list(files)
-    if capture: return subprocess.run(cmd, capture_output=True, text=True)
+    cmd = [sys.executable, '-I', f'{rad}/common/pds2ca65/pds2ca65.py', '-I', include, '-o', out, '--unit', unit] + list(files)
+    if capture: return subprocess.run(cmd, capture_output=True, text=True, env=_env())
     kw = dict(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) if quiet else {}
+    kw['env'] = _env()
     return subprocess.check_call(cmd, **kw) if check else subprocess.call(cmd, **kw)
 
 
 def link(rad, unit_s, defs=()):
     """assemble and link the unit (pds2ca65's linker: one .bin per ORG block, a .dbg) -> CompletedProcess (returncode, stdout, stderr)"""
-    return subprocess.run([sys.executable, '-I', f'{rad}/pds2ca65/pds_link.py', unit_s] + [x for d in defs for x in ('-D', d)], capture_output=True, text=True)
+    return subprocess.run([sys.executable, '-I', f'{rad}/common/pds2ca65/pds_link.py', unit_s] + [x for d in defs for x in ('-D', d)], capture_output=True, text=True, env=_env())
 
 
 def load_syms(path, upper=True):

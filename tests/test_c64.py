@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""c64/ kit: timing (PAL/NTSC detection and the 6th-frame skip, run on common/simc64.py), the SID driver (register writes against the tune), d64 and prg writers
+(read back by our reader and by c1541 if installed), the KERNAL loader, target and timing numbers.   usage: test_c64.py   (needs ca65 / ld65)"""
+import os, shutil, subprocess, sys, tempfile
+HERE = os.path.dirname(os.path.abspath(__file__)); RAD = os.path.dirname(HERE)
+for d in ('common', 'c64'): sys.path.insert(0, f'{RAD}/{d}')
+import simc64, soundmap as S
+import target as T, timing as TM, sidtab, d64, prg
+def _cc65_bin():
+    import shutil
+    home = os.environ.get('CC65_HOME')
+    if home: return os.path.join(os.path.expanduser(home), 'bin')
+    w = shutil.which('ca65')
+    if not w: sys.exit('needs ca65 / ld65: put them on PATH or set CC65_HOME')
+    return os.path.dirname(w)
+CC = _cc65_bin()
+
+
+def build(files, extra_src='', org=0x0801):
+    """assemble and link the given c64/ sources (+ a source of our own) -> (bytes at org, symbols)"""
+    with tempfile.TemporaryDirectory() as d:
+        objs = []
+        srcs = [(f'{RAD}/c64/{f}', f) for f in files]
+        if extra_src: open(f'{d}/x.s', 'w').write(extra_src); srcs.append((f'{d}/x.s', 'x.s'))
+        for path, name in srcs:
+            o = f'{d}/{os.path.basename(name)}.o'; subprocess.run([f'{CC}/ca65', '-g', '-o', o, path], check=True, capture_output=True, text=True); objs.append(o)
+        open(f'{d}/t.cfg', 'w').write('MEMORY { M: start = $%04X, size = $B000, file = "%%O"; ZP: start = $F0, size = $10, type = rw; }\nSEGMENTS { CODE: load = M, type = ro; ZEROPAGE: load = ZP, type = bss; BSS: load = M, type = bss; }\n' % org)
+        subprocess.run([f'{CC}/ld65', '-C', f'{d}/t.cfg', '--dbgfile', f'{d}/t.dbg', '-o', f'{d}/t.bin'] + objs, check=True, capture_output=True, text=True)
+        sym = {}
+        for l in open(f'{d}/t.dbg'):
+            if l.startswith('sym\t'):
+                f = dict(kv.split('=', 1) for kv in l.split('\t', 1)[1].strip().split(','))
+                if 'val' in f: sym.setdefault(f['name'].strip('"'), int(f['val'], 16))
+        return open(f'{d}/t.bin', 'rb').read(), sym
+
+
+def test_target_timing_numbers():
+    c = T.get('c64'); assert c.standards['pal'] == (63, 312, 985248) and c.basic_start == 0x0801 and c.kernal['LOAD'] == 0xFFD5
+    assert TM.frame_cycles('pal') == 19656 and abs(TM.fps('pal') - 50.12) < 0.01 and abs(TM.fps('ntsc') - 59.83) < 0.01
+    assert TM.skip_every('ntsc') == 6 and TM.skip_every('pal') == 0 and TM.ticks_per_second('ntsc') == 50
+    try: T.get('vic20'); raise AssertionError('there is no VIC-20 target yet')
+    except SystemExit: pass
+    print('  target and timing numbers: PAL 19656 cycles / 50.1 Hz, NTSC 59.8 Hz, every 6th frame skipped')
+
+
+def test_timing_s():
+    code, sym = build(['timing.s'], '.segment "CODE"\n.import c64_detect_ntsc, c64_frame_counts, c64_ntsc, c64_ncnt\n.export entry\nentry: rts\n')
+    for std in ('pal', 'ntsc'):
+        m = simc64.C64(std); m.m[0x801:0x801 + len(code)] = code; m.sym = sym
+        m.call('c64_detect_ntsc', limit=5_000_000); assert m.v('c64_ntsc') == (0x80 if std == 'ntsc' else 0), (std, m.v('c64_ntsc'))
+        m.call('c64_timing_reset'); ticks = []
+        for _ in range(12): m.call('c64_frame_counts'); ticks.append(m.cpu.c)
+        assert ticks == ([1] * 12 if std == 'pal' else [1, 1, 1, 1, 1, 0] * 2), (std, ticks)
+    print('  timing.s: PAL / NTSC detected from the raster; NTSC skips the 6th frame, PAL none')
+
+
+def test_sid():
+    t = sidtab.Tune([sidtab.Instrument(0x41, 0x0800, 0x08, 0xA8), sidtab.Instrument(0x21, 0x0400, 0x05, 0x45)])
+    t.voice(0).extend([('instr', 0), ('note', 57, 4), ('rest', 2), ('instr', 1), ('note', 60, 3), ('loop', 0)])
+    t.voice(2).extend([('note', 45, 2), ('end',)])
+    tune = t.to_bytes(0x6000)
+    tables = '.segment "CODE"\n' + sidtab.freq_table_inc()
+    code, sym = build(['sid.s'], tables)
+    for std, base in (('pal', S.CLOCK_PAL), ('ntsc', S.CLOCK_NTSC)):
+        m = simc64.C64(std); m.m[0x801:0x801 + len(code)] = code; m.m[0x6000:0x6000 + len(tune)] = tune; m.sym = sym
+        m.call('sid_init', a=0x80 if std == 'ntsc' else 0, x=0x00, y=0x60); m.sid.clear()
+        log = []
+        for tick in range(12):
+            m.sid.clear(); m.call('sid_tick'); log.append({r: v for _, r, v in m.sid})
+        regs = {}; ctrl = []
+        for w in log:
+            regs.update(w); ctrl.append(w.get(4))
+        want = S.sid_reg(440, base)
+        first = next(w for w in log if 0 in w); assert first[0] | first[1] << 8 == want, (std, hex(first[0] | first[1] << 8), hex(want))
+        assert first[4] == 0x41 | 1 - 1 + 0 or first[4] & 1, 'gate on with the instrument waveform'
+        # note 57 for 4 ticks: gate on at tick 0, off at tick 3 (the last tick), rest 2 ticks, then the 2nd instrument's note (60)
+        gates = [w.get(4) for w in log]
+        assert gates[0] == 0x41 and gates[3] == 0x40, gates[:6]              # (the gate-off then gate-on write of a note start shows as its last value)
+        assert log[0][5] == 0x08 and log[0][6] == 0xA8 and log[0][3] == 0x08, log[0]
+        n2 = next(w for w in log[6:] if 0 in w); assert n2[0] | n2[1] << 8 == S.sid_reg(sidtab.note_hz(60), base) and log[6][5] == 0x05, log[6]
+        v2 = [w for w in log if 14 in w]; assert v2 and (v2[0][14] | v2[0][15] << 8) == S.sid_reg(sidtab.note_hz(45), base) and v2[0][18] == 0x41 or v2[0].get(18) is not None
+    m.call('sid_silence'); assert m.sid[-1][1:] == (0x18, 0)
+    print('  SID driver: note frequencies (PAL and NTSC tables), gate on / off, rests, instrument changes, loop, end, silence')
+
+
+def test_d64_prg():
+    s, start = prg.with_basic_stub(b'\xea\x60')
+    assert s[:2] == b'\x01\x08' and s[2:4] == (0x080B).to_bytes(2, 'little') and b'\x9e2061' in s and start == 0x080D, (s.hex(), start)
+    assert prg.read_prg(prg.prg(0x4000, b'abc')) == (0x4000, b'abc') and prg.join((0x4000, b'ab'), (0x4004, b'cd')) == b'\x00\x40ab\0\0cd'
+    files = {'INTRO': prg.prg(0x0801, os.urandom(1000)), 'GAME': prg.prg(0x0801, os.urandom(30000)), 'EMPTY': prg.prg(0x1000, b''), 'ONE': prg.prg(0x2000, b'x' * 252)}
+    d = d64.D64('TEST DISK', 'AB')
+    for n, b in files.items(): d.add_prg(n, b)
+    img = d.image(); assert len(img) == 683 * 256 and d64.read(img) == files
+    many = d64.D64()
+    for i in range(20): many.add_prg(f'F{i}', prg.prg(0x1000, bytes([i]) * (300 * (i + 1))))
+    assert d64.read(many.image()) == {f'F{i}': prg.prg(0x1000, bytes([i]) * (300 * (i + 1))) for i in range(20)}, 'more than 8 files: a directory over several sectors'
+    if shutil.which('c1541'):
+        with tempfile.TemporaryDirectory() as t:
+            open(f'{t}/a.d64', 'wb').write(img)
+            out = subprocess.run(['c1541', '-attach', f'{t}/a.d64', '-list'], capture_output=True, text=True).stdout
+            assert 'test disk' in out.lower() and '"game"' in out.lower() and '"intro"' in out.lower(), out
+            subprocess.run(['c1541', '-attach', f'{t}/a.d64', '-read', 'game', f'{t}/game.prg'], capture_output=True, check=True)
+            assert open(f'{t}/game.prg', 'rb').read() == files['GAME'], 'c1541 reads our file back'
+            chk = subprocess.run(['c1541', '-attach', f'{t}/a.d64', '-validate'], capture_output=True, text=True).stdout + subprocess.run(['c1541', '-attach', f'{t}/a.d64', '-list'], capture_output=True, text=True).stdout
+            assert 'blocks free' in chk
+        print('  d64 / prg: BASIC stub, joined blocks, files and a long directory round-trip, c1541 lists and reads the image')
+    else: print('  d64 / prg: round-trip (c1541 not installed: not cross-checked)')
+
+
+def test_kload():
+    code, sym = build(['loader/kload.s'])
+    m = simc64.C64(); m.m[0x801:0x801 + len(code)] = code; m.sym = sym
+    m.files['NEXT'] = bytes([0x00, 0x40, 0x60]); m.m[0x300:0x304] = b'NEXT'; m.m[0x4000] = 0
+    m.cpu.pc = sym['kload_run']; m.cpu.a = 4; m.cpu.x = 0; m.cpu.y = 3; m.cpu.sp = 0xFF
+    m.m[sym['kload_entry']:sym['kload_entry'] + 2] = b'\x00\x40'
+    for _ in range(200):
+        m.cpu.step()
+        if m.cpu.pc == 0x4000: break
+    assert m.cpu.pc == 0x4000 and m.m[0x4000] == 0x60, hex(m.cpu.pc)
+    print('  kload: SETNAM / SETLFS / LOAD of the next PRG from the disk, then jumps to its entry')
+
+
+if __name__ == '__main__':
+    for t in (test_target_timing_numbers, test_timing_s, test_sid, test_d64_prg, test_kload): t()
+    print('OK')

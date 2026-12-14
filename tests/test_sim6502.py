@@ -36,7 +36,7 @@ def main():
         open(f'{d}/ports/demo/tools.cfg', 'w').write('CA65 = /x/ca65  # c\nPYTHON = pp\n')
         out = subprocess.check_output([sys.executable, '-I', '-c', f"import sys; sys.path.insert(0, {t!r}); import sim6502, toolcfg; "
             "print(sim6502.CPU.__name__, hasattr(sim6502, 'install_sideways_banks'), toolcfg.ROOT, toolcfg.tool('CA65'), toolcfg.tool('PYTHON'), toolcfg.tool('LD65'))"],
-            env={k: v for k, v in os.environ.items() if k != 'RAD_TOOLS'}).decode().split()
+            env={k: v for k, v in os.environ.items() if k not in ('RAD_TOOLS', 'CC65_HOME')}).decode().split()
         assert out == ['PlatformCPU', 'True', f'{d}/ports/demo', '/x/ca65', 'pp', 'ld65'], out
         bad = subprocess.run([sys.executable, '-I', '-c', f"import sys; sys.path.insert(0, {t!r}); import sim6502"], env={**os.environ, 'RAD_TOOLS': '/nonexistent'}, capture_output=True)
         assert bad.returncode == 0                                                    # (a bad RAD_TOOLS still finds it by searching up)

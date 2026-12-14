@@ -1,0 +1,8 @@
+# made by the Makefile / tools
+build/*
+!build/.gitkeep
+tools.cfg
+__pycache__/
+*.pyc
+# the C64 original's source: fetched or supplied, not redistributed here - see NOTES.md
+upstream/

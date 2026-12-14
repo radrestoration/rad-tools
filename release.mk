@@ -32,7 +32,7 @@ RELEASE_BUILD_CMD ?= $(MAKE) $(RELEASE_ZIPS)
 CHANGELOG         ?= CHANGELOG.md
 export TAG RELEASE_VERSION RELEASE_NAME RELEASE_DIR CHANGELOG
 
-.PHONY: release publish
+.PHONY: release publish check-release
 
 release: ## versioned zips + SHA256SUMS -> build/release/ (refuses uncommitted or untracked files)
 	@test -n "$(RELEASE_NAME)" || { echo "release: the port has not set RELEASE_NAME" >&2; exit 1; }
@@ -66,3 +66,19 @@ publish: ## tag TAG=vX.Y.Z[-suffix], build the release, push the tag, GitHub rel
 	  git tag "$$TAG" && git push origin "$$TAG" && \
 	  gh release create "$$TAG" "$(RELEASE_DIR)"/*.zip "$(RELEASE_DIR)/SHA256SUMS" --title "$$TAG" --notes-file "$(RELEASE_DIR)/NOTES.md" $$(case "$$TAG" in *-*) echo --prerelease;; esac); \
 	fi
+
+# the mechanical part of docs/RELEASE-CHECKLIST.md: what can be checked without a person
+check-release: ## changelog, README, screenshots, ignored build, clean tree, remote
+	@ok=1; chk() { if eval "$$2"; then echo "  ok   $$1"; else echo "  FAIL $$1"; ok=0; fi; }; \
+	  echo "$(RELEASE_NAME): release checklist (the rest is by hand: docs/RELEASE-CHECKLIST.md in rad-tools)"; \
+	  chk "RELEASE_NAME and RELEASE_ZIPS set" 'test -n "$(RELEASE_NAME)" && test -n "$(strip $(RELEASE_ZIPS))"'; \
+	  chk "$(CHANGELOG) exists with a ## section" 'grep -q "^## " "$(CHANGELOG)"'; \
+	  chk "README.md exists" 'test -f README.md'; \
+	  chk "README credits Rad Restoration" 'grep -qi "rad restoration" README.md'; \
+	  chk "README has a controls section" 'grep -qi "controls\|keys\|joystick" README.md'; \
+	  chk "screenshots/ has pictures (png)" 'ls screenshots/*.png >/dev/null 2>&1'; \
+	  chk "build products are git-ignored" 'git check-ignore -q build/x 2>/dev/null || git check-ignore -q build'; \
+	  chk "no uncommitted or untracked files" 'test -z "$$(git status --porcelain --untracked-files=normal)"'; \
+	  chk "a remote called origin" 'git remote get-url origin >/dev/null 2>&1'; \
+	  if [ -n "$(TAG)" ]; then if TAG="$(TAG)"; $(RELEASE_NOTES) | grep -q '[^[:space:]]'; then echo "  ok   $(CHANGELOG) has a ## $(TAG) section"; else echo "  FAIL $(CHANGELOG) has no ## $(TAG) section"; ok=0; fi; fi; \
+	  test $$ok = 1

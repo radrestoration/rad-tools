@@ -2,6 +2,24 @@
 
 Shared build tools for the Rad Restoration retro ports.
 
+## Layout
+
+| | |
+|---|---|
+| [`common/`](common/) | For both directions of a BBC <-> C64 port: `palette.py` (BBC 8 <-> C64 16 colour maps), `modes.py` (MODE <-> VIC-II helpers, pixel packing), `soundmap.py` (SN76489 <-> SID numbers and tables), `shot.py` + `c64shot.py` (screen -> PNG for both machines), `sim6502.py` (the CPU; PlatformCPU), `simbbc.py` (BBC Master model, OS stubs), `simc64.py` (C64 test machine: raster IRQ, CIA, KERNAL), `levelselect.py` (start at any level), `toolcfg.py` (tool names: environment, tools.cfg, PATH), `asm/` (6502 routines: the BBC MODE 2 text routine from Populous), `pds2ca65/` (PDS -> ca65 translator). Tests: `tests/test_common.py`. |
+| [`c64/`](c64/) | The kit for BBC-to-C64 ports behind `target.py`: PAL/NTSC timing (`timing.s`, `timing.py`), a SID driver (`sid.s`, `sidtab.py`), `.d64` / PRG writers, the KERNAL loader. See its README. Tests: `tests/test_c64.py`. |
+| [`bbc/`](bbc/) | For C64-to-BBC ports: disc builder and loader (`disc.py`, `loader.s`, `disctest.py`), OS-call code (`osload.inc`), DFS writer. |
+| [`c64-on-bbc/`](c64-on-bbc/) | Running original C64 logic on the BBC: translate and patch, the 6502 hardware layer, test support. |
+| [`mk/port.mk`](mk/port.mk), [`release.mk`](release.mk) | The Makefile plumbing: finding rad-tools, `make release` / `publish` / `check-release`. |
+| [`docs/`](docs/) | [`RELEASE-CHECKLIST.md`](docs/RELEASE-CHECKLIST.md), [`PORTING-NOTES.md`](docs/PORTING-NOTES.md) (lessons for each direction). |
+| [`templates/`](templates/) | Starters for a new port: `bbc2c64`, `c642bbc` (`new-port.py` makes one: wired to the kit, with release.mk, tests, NOTES.md, the README layout). |
+| `sim/sim6502.py`, `c64-on-bbc/sim/bbcos.py`, `c64-on-bbc/snd.py`, `pds2ca65` | Symlinks to the moved files in `common/`, so ports and stand-ins that name the old paths keep working. |
+
+`make_shim.py --refresh tools` rewrites a port's stand-ins after a module moves.  Every port finds rad-tools the same way: Python through its generated `tools/radtools.py` (`make_shim.py --bootstrap`) and stand-ins, Make through the snippet at the top of
+`mk/port.mk`: `RAD_TOOLS` in the environment or `tools.cfg`, else a `tools/rad-tools` (or `rad-tools`) folder beside any folder above the port.  No path to it is written in a port.
+
+## Files
+
 | | |
 |---|---|
 | [`release.mk`](release.mk) | `make release` and `make publish TAG=vX.Y.Z` for a port's GitHub releases. Include it from the port's Makefile (variables are listed at the top of the file). |

@@ -1,0 +1,10 @@
+# made by the Makefile / tools
+build/*
+!build/.gitkeep
+tools.cfg
+__pycache__/
+*.pyc
+# the original game's files (the disc image, the disassembly): fetched or supplied, not redistributed here - see NOTES.md
+upstream/
+*.ssd
+*.dsd

@@ -33,18 +33,9 @@ _SHIM = globals().get('__shim_file__')          # set when a port's stand-in loa
 
 
 def _cc65():
-    """cc65's bin folder: CC65_HOME in the environment, else CC65_HOME= in a tools.cfg above the port's stand-in (or the running script), else ~/retro/emulators/cc65"""
-    if os.environ.get('CC65_HOME'): return os.path.expanduser(os.environ['CC65_HOME'])
-    d = os.path.dirname(os.path.abspath(_SHIM or sys.argv[0] or '.'))
-    while True:
-        try:
-            for l in open(os.path.join(d, 'tools.cfg')):
-                k, _, v = l.split('#', 1)[0].partition('=')
-                if k.strip() == 'CC65_HOME' and v.strip(): return os.path.expanduser(v.strip())
-        except OSError: pass
-        if os.path.dirname(d) == d: break
-        d = os.path.dirname(d)
-    return os.path.expanduser('~/retro/emulators/cc65')
+    """cc65's folder: CC65_HOME in the environment, else CC65_HOME= in a tools.cfg above the port's stand-in (or the running script), else None (ca65 / ld65 from PATH)"""
+    sys.path.insert(0, os.path.join(HERE, '..', 'common')); import toolcfg
+    return toolcfg.cc65_home(_SHIM)
 
 
 def step_bytes(step, path):
@@ -81,6 +72,7 @@ def assemble_loader(steps, path, org, start, start_bank=0, mode=0, cursor_off=Fa
     unpack, shadow, call = 'unpack' in kinds, 'shadow' in kinds, 'call' in kinds
     if shadow and not buf: raise ValueError('a shadow step needs buf= (a free page)')
     cc = cc65 or _cc65()
+    ca65, ld65 = (f'{cc}/bin/ca65', f'{cc}/bin/ld65') if cc else ('ca65', 'ld65')
     text = ['.macro LOADER_TEXTS']
     if check: text.append('nomaster: .byte "%s",13,10,0' % nomaster)
     if hello: text.append('hello: .byte "%s",13,10,0' % hello)
@@ -95,8 +87,8 @@ def assemble_loader(steps, path, org, start, start_bank=0, mode=0, cursor_off=Fa
         open(f'{d}/loader.cfg', 'w').write('MEMORY { L: start = $%04X, size = $%04X, file = "%%O"; }\nSEGMENTS { CODE: load = L, type = ro; }\n' % (org, size))
         run = lambda *a: subprocess.run(a, check=True, cwd=d, capture_output=True, text=True)
         try:
-            run(f'{cc}/bin/ca65', '-I', d, '-o', 'loader.o', os.path.join(HERE, 'loader.s'))
-            run(f'{cc}/bin/ld65', '-C', 'loader.cfg', '-o', 'loader.bin', 'loader.o')
+            run(ca65, '-I', d, '-o', 'loader.o', os.path.join(HERE, 'loader.s'))
+            run(ld65, '-C', 'loader.cfg', '-o', 'loader.bin', 'loader.o')
         except subprocess.CalledProcessError as e:
             raise RuntimeError(f'assembling the loader failed:\n{e.stderr}') from None
         code = open(f'{d}/loader.bin', 'rb').read()

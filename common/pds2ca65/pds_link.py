@@ -10,7 +10,7 @@ ORG_<segment> (run address) and LOAD_<segment> (stored-at address of `ORG a,b`).
 import argparse, os, re, subprocess, sys
 
 def tool(name, hint):
-    for p in (hint, os.path.join(os.environ.get('CC65_HOME', ''), 'bin', name), os.path.expanduser(f'~/retro/emulators/cc65/bin/{name}'), name):
+    for p in (hint, os.path.join(os.environ.get('CC65_HOME', ''), 'bin', name), name):
         if p and (os.path.isfile(p) or subprocess.run(['which', p], capture_output=True).returncode == 0): return p
     sys.exit(f'{name} not found (set CC65_HOME or use --{name})')
 

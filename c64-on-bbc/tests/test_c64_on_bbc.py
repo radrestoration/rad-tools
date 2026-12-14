@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
 """c64-on-bbc: the patch helpers, the chip block layout (python and ca65 agree), the zero-page remap, the 6502 side (key mask -> joystick variables, SID -> SN, tick
-macros) assembled and run on sim6502, the Master models and the level helpers.   needs ca65/ld65 (CC65_HOME, else ~/retro/emulators/cc65).   usage: test_c64_on_bbc.py"""
+macros) assembled and run on sim6502, the Master models and the level helpers.   needs ca65/ld65 (CC65_HOME, else on PATH).   usage: test_c64_on_bbc.py"""
 import os, re, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '..')
 for d in ('', 'sim'): sys.path.insert(0, os.path.join(ROOT, d))
 import translate as T, c64, snd, zpmap, logicsim, bbcos, chain, equiv
-CC = os.path.join(os.path.expanduser(os.environ.get('CC65_HOME', '~/retro/emulators/cc65')), 'bin')
+def _cc65_bin():
+    import shutil
+    home = os.environ.get('CC65_HOME')
+    if home: return os.path.join(os.path.expanduser(home), 'bin')
+    w = shutil.which('ca65')
+    if not w: sys.exit('needs ca65 / ld65: put them on PATH or set CC65_HOME')
+    return os.path.dirname(w)
+CC = _cc65_bin()
 HAL = os.path.join(ROOT, 'hal')
 
 
