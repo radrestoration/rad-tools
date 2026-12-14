@@ -128,13 +128,16 @@ def sectors(data):
     return -(-len(data) // 256)
 
 
-def place(fixed, files, first=None, side_sectors=800, side_files=31):
+def place(fixed, files, first=None, side_sectors=800, side_files=31, fixed2=()):
     """Which files go on which side of a .dsd (DFS: 31 files and 800 sectors a side, two sectors of them the catalogue).
     `fixed`: [(name, data)] that must be on side 0 (the boot side), then `files` [(name, data)] in order as far as they fit,
     the rest on side 2.  `first` names the file of `files` that goes first (it has to be on side 0).
     -> {0: [(name, data)], 2: [(name, data)]} (fixed included); raises if the files do not fit on the two sides."""
     files = sorted(files, key=lambda f: f[0] != first)           # (stable: only `first` moves, to the front)
-    sides = {0: list(fixed), 2: []}
+    sides = {0: list(fixed), 2: list(fixed2)}
+    for side in (0, 2):
+        if sum(sectors(f[1]) for f in sides[side]) + 2 > side_sectors or len(sides[side]) > side_files:
+            raise ValueError(f"the files fixed to side {side} do not fit on it")
     used = lambda side: sum(sectors(f[1]) for f in sides[side]) + 2
     fits = lambda side, d: used(side) + sectors(d) <= side_sectors and len(sides[side]) < side_files
     for name, d in files:

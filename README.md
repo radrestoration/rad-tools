@@ -6,6 +6,10 @@ Shared build tools for the Rad Restoration retro ports.
 |---|---|
 | [`release.mk`](release.mk) | `make release` and `make publish TAG=vX.Y.Z` for a port's GitHub releases. Include it from the port's Makefile (variables are listed at the top of the file). |
 | [`bbc/dfs.py`](bbc/dfs.py) | BBC DFS `.ssd` / double-sided `.dsd` writer (catalogue in the order DFS expects), placing files on the two sides within DFS's limits (31 files, 800 sectors a side), and a reader for tests. |
+| [`bbc/disc.py`](bbc/disc.py) | BBC disc builder driven by a small description in the port (files, load addresses, sides, loader steps): places files on one or two sides, assembles the shared loader for each step list, writes the `.ssd` / `.dsd`, and the name tables a game reads. |
+| [`bbc/loader.s`](bbc/loader.s) | The shared boot / level loader (ca65, assembled by `disc.py`): OS commands (`*LOAD`, `*SRLOAD`, `*RUN`), LZ4 unpack into RAM or a sideways bank, copy a picture to the shadow screen, call into a bank, start. |
+| [`bbc/disctest.py`](bbc/disctest.py) | Disc tests: catalogue checks (limits, order, boot option, files) and a Master model with a stand-in OS that runs a loader against the files read back from the image. |
+| [`bbc/lz4pack.py`](bbc/lz4pack.py) | LZ4 block compressor / reference decompressor for the loader's `unpack` step. |
 | [`bbc/osload.inc`](bbc/osload.inc) | ca65: calling OSFILE from a BBC Master program that has taken the machine over (OS zero page and chip settings swapped back in around the call, shadow-RAM staging) and copying the loaded file into a sideways RAM bank. From the Alien 3 port. |
 
 | [`bbc/detok.py`](bbc/detok.py) | BBC BASIC detokeniser (lists a tokenised program; used to read the originals' front ends). |
@@ -39,6 +43,20 @@ Optional variables: `RELEASE_BUILD_CMD` (how the zips are built; ports that isol
 Python: `sys.path.insert(0, '<rad-tools>/bbc'); import dfs` - `dfs.build_ssd`, `dfs.build_dsd(side0, side2, ...)`, `dfs.place(fixed, files, first=)`, `dfs.dfs_path(side, name)` (`:2.NAME` + RETURN), `dfs.read_image(path)`.
 
 Assembler: see the parameter list at the top of `osload.inc` (a port defines six `OSL_*` symbols, then expands `OSLOAD_VARS`, `OSLOAD_RESIDENT` (below $3000), `OSLOAD_SAVE`, `OSLOAD_LOAD` in the segments it chooses). `ports/alien3/bbc/osparams.inc` is a worked example. The level-loading policy (which files, in which bank) stays in the port.
+
+### Building a disc from a port
+
+```python
+import disc                                   # via the port's stand-in (make_shim.py bbc/disc.py tools/disc.py)
+d = disc.Disc('MYGAME', boot_option=2, sides=2)      # qualify='never' | 'other' (':2.' only) | 'always'
+d.add('GAME', data, load=0x8000)                     # side=0 / 2 pins it; data may be f(disc) called once the files are placed
+d.loader('!BOOT', [('load', 'PIC', 0x3000), ('shadow',), ('srload', 'GFX', 5), ('call', 0x8003, 4)],
+         org=0x0900, start=0x8000, start_bank=4, mode=130, cursor_off=True, buf=0x0B00)
+open('GAME.dsd', 'wb').write(d.build())
+```
+
+The loader steps and every option are listed at the top of `bbc/disc.py`; `tests/test_disc.py` is a worked example of each.
+`disctest.py` checks the result headless (`Image`, `check_catalogue`, `Master.run_loader`). Needs ca65/ld65 (`CC65_HOME`, else `tools.cfg`, else `~/retro/emulators/cc65`).
 
 ## Using the Python modules from a port
 
