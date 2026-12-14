@@ -6,7 +6,7 @@ replaced by the following.  A port implements each in its own renderer / sound /
 | The original ... | on the BBC | supplied by |
 |---|---|---|
 | writes VIC-II registers (sprite x / y / MSB / enable / colours / pointers) | writes a RAM block (`CHIPS_BLOCK`); the port's renderer reads the sprite registers from it each picture | `hal/chips.inc`, `c64.CHIP_OFFSETS`, `c64.retarget_chips` |
-| writes SID registers | writes the block's SID part; once per 50 Hz tick they are converted to SN76489 writes | `hal/sid2sn.s` (+ `snd.tables_inc`); the port's wrapper calls the music player and swaps its zero page |
+| writes SID registers | writes the block's SID part; once per 50 Hz tick they are converted to SN76489 writes | `hal/sid2sn.s` (+ `snd.tables_inc`); the port's wrapper calls the music player and swaps its zero page.  Or `hal/sidsn.s` (+ `sidsn.py`), the fuller model, from a SID shadow the port's player writes |
 | waits for the raster IRQ (`FIFTY`) | the port's replacement waits for its own 50 Hz tick and does what the IRQ did (scroll, sprite placement) | `hal/tick.inc` (the clock); the routine is the port's |
 | reads CIA 1 for the joystick (`JOYGET`) | reads the keyboard (hardware scan, or OSBYTE) into a key mask, then the joystick variables | `hal/input.inc` (mask -> variables), `hal/input_os.inc` (OSBYTE keys) |
 | copies sprite / character data into the VIC bank | does not; the renderer draws from the game's variables or the virtual registers | the port's patches (`translate.entry(s, 'COPY_IT', ...)`) |

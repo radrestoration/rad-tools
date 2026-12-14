@@ -12,7 +12,8 @@ harness.  Taken from the Alien 3 and Altered Beast BBC ports, which each did thi
 | [`hal/chips.inc`](hal/chips.inc) | `CHIPS_BLOCK`: the stand-in VIC / SID / CIA registers in RAM. |
 | [`hal/input.inc`](hal/input.inc), [`hal/input_os.inc`](hal/input_os.inc) | Key mask -> the original's joystick variables; OSBYTE 129 key macros. |
 | [`hal/tick.inc`](hal/tick.inc) | The 50 Hz clock (user VIA timer 1). |
-| [`hal/sid2sn.s`](hal/sid2sn.s) | SID -> SN76489 conversion with an envelope model, once per tick. |
+| [`hal/sid2sn.s`](hal/sid2sn.s) | SID -> SN76489 conversion with an envelope model, once per tick (Alien 3's: the player writes the stand-in SID). |
+| [`hal/sidsn.s`](hal/sidsn.s), [`sidsn.py`](sidsn.py) | The fuller SID -> SN76489 converter (PETSCII Robots, Altered Beast): 16-bit envelopes, exact pitch, gates off within a frame, mute and fade; `sidsn.py` is its reference model (a port's tests check the 6502 write for write) and writes its tables (`write_tables(dir)` -> `sidsn.inc`). |
 | [`sim/bbcos.py`](sim/bbcos.py) | `Master` (banks, shadow RAM, ULA palette, 6845, VIA timers and the OS IRQ entry, keyboard) and `LightMaster` (banks, shadow, CRTC registers, INKEY, the clock). |
 | [`sim/logicsim.py`](sim/logicsim.py) | `Game`: load a translated unit, `v` / `set` / `call` / `run_until`, `start_level(level, calls, sets, before, after, entry)` to start at any level, `snapshot`. |
 | [`sim/equiv.py`](sim/equiv.py) | Compare two builds of a game (the full C64 program and the BBC one) frame by frame. |

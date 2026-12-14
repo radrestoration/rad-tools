@@ -42,6 +42,7 @@ Shared build tools for the Rad Restoration retro ports.
 | [`bbc/loader.s`](bbc/loader.s) | The shared boot / level loader (ca65, assembled by `disc.py`): OS commands (`*LOAD`, `*SRLOAD`, `*RUN`), LZ4 unpack into RAM or a sideways bank, copy a picture to the shadow screen, call into a bank, start. |
 | [`bbc/disctest.py`](bbc/disctest.py) | Disc tests: catalogue checks (limits, order, boot option, files) and a Master model with a stand-in OS that runs a loader against the files read back from the image. |
 | [`bbc/lz4pack.py`](bbc/lz4pack.py) | LZ4 block compressor / reference decompressor for the loader's `unpack` step. |
+| [`bbc/lz4unpack.inc`](bbc/lz4unpack.inc) | The 6502 LZ4 block decompressor itself (ca65), as the loader includes it; a port that unpacks for itself includes it too (`-I` rad-tools/bbc), with an optional `HOOK` macro run between tokens. |
 | [`bbc/osload.inc`](bbc/osload.inc) | ca65: calling OSFILE from a BBC Master program that has taken the machine over (OS zero page and chip settings swapped back in around the call, shadow-RAM staging) and copying the loaded file into a sideways RAM bank. From the Alien 3 port. |
 | [`bbc/detok.py`](bbc/detok.py) | BBC BASIC detokeniser (lists a tokenised program; used to read the originals' front ends). |
 | [`c64/`](c64/) | `target.py` (the Target description), `timing.s` / `timing.py` (PAL / NTSC detection and 50 Hz pacing), `sid.s` / `sidtab.py` (SID driver, frequency tables, tune builder), `d64.py` / `prg.py` (.d64 and PRG writers), `loader/kload.s` (KERNAL loader). See its README. |

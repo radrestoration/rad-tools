@@ -211,130 +211,16 @@ cpage:  ldy #0
 .endif
 
 .if HAVE_UNPACK
-; ---- LZ4 block decompressor: SRC -> blob (2-byte block length, block), DST -> destination ----
-.macro INC16 v
-        inc v
-        bne :+
-        inc v+1
-:
-.endmacro
-unpack: ldy #0
-        lda (SRC),y
-        sta END
-        iny
-        lda (SRC),y
-        sta END+1
-        clc                     ; SRC += 2; END += SRC
-        lda SRC
-        adc #2
-        sta SRC
-        bcc :+
-        inc SRC+1
-:       clc
-        lda END
-        adc SRC
-        sta END
-        lda END+1
-        adc SRC+1
-        sta END+1
-@tok:   ldy #0
-        lda (SRC),y
-        sta TOK
-        INC16 SRC
-        lsr a
-        lsr a
-        lsr a
-        lsr a
-        sta LEN
-        lda #0
-        sta LEN+1
-        lda LEN
-        cmp #15
-        bne @lits
-@ext:   ldy #0
-        lda (SRC),y
-        tax
-        INC16 SRC
-        txa
-        clc
-        adc LEN
-        sta LEN
-        bcc :+
-        inc LEN+1
-:       cpx #255
-        beq @ext
-@lits:  lda LEN
-        ora LEN+1
-        beq @after
-@lc:    ldy #0
-        lda (SRC),y
-        sta (DST),y
-        INC16 SRC
-        INC16 DST
-        lda LEN
-        bne :+
-        dec LEN+1
-:       dec LEN
-        lda LEN
-        ora LEN+1
-        bne @lc
-@after: lda SRC
-        cmp END
-        bne @more
-        lda SRC+1
-        cmp END+1
-        beq @done
-@more:  ldy #0
-        lda (SRC),y
-        sta OFF
-        INC16 SRC
-        lda (SRC),y
-        sta OFF+1
-        INC16 SRC
-        sec                     ; MP = DST - offset
-        lda DST
-        sbc OFF
-        sta MP
-        lda DST+1
-        sbc OFF+1
-        sta MP+1
-        lda TOK
-        and #15
-        clc
-        adc #4
-        sta LEN
-        lda #0
-        sta LEN+1
-        lda TOK
-        and #15
-        cmp #15
-        bne @mc
-@mext:  ldy #0
-        lda (SRC),y
-        tax
-        INC16 SRC
-        txa
-        clc
-        adc LEN
-        sta LEN
-        bcc :+
-        inc LEN+1
-:       cpx #255
-        beq @mext
-@mc:    ldy #0
-        lda (MP),y
-        sta (DST),y
-        INC16 MP
-        INC16 DST
-        lda LEN
-        bne :+
-        dec LEN+1
-:       dec LEN
-        lda LEN
-        ora LEN+1
-        bne @mc
-        jmp @tok
-@done:  rts
+; ---- LZ4 block decompressor: SRC -> blob (2-byte block length, block), DST -> destination (lz4unpack.inc) ----
+LZSRC = SRC
+LZDST = DST
+LZEND = END
+LZMP  = MP
+LZLEN = LEN
+LZTOK = TOK
+LZOFF = OFF
+unpack:
+.include "lz4unpack.inc"
 .endif
 
 .if CURSOR_OFF
