@@ -10,6 +10,7 @@ Shared build tools for the Rad Restoration retro ports.
 | [`bbc/loader.s`](bbc/loader.s) | The shared boot / level loader (ca65, assembled by `disc.py`): OS commands (`*LOAD`, `*SRLOAD`, `*RUN`), LZ4 unpack into RAM or a sideways bank, copy a picture to the shadow screen, call into a bank, start. |
 | [`bbc/disctest.py`](bbc/disctest.py) | Disc tests: catalogue checks (limits, order, boot option, files) and a Master model with a stand-in OS that runs a loader against the files read back from the image. |
 | [`bbc/lz4pack.py`](bbc/lz4pack.py) | LZ4 block compressor / reference decompressor for the loader's `unpack` step. |
+| [`c64-on-bbc/`](c64-on-bbc/) | Running original C64 game logic on the BBC: translate and patch (`translate.py`, `zpmap.py`, `c64.py`), the 6502 hardware layer (`hal/`: chip block, input, tick, SID -> SN), and sim6502 test support (`sim/`: Master models, `logicsim`, `equiv`, `chain`). From Alien 3 and Altered Beast. See its README and HAL.md. |
 | [`bbc/osload.inc`](bbc/osload.inc) | ca65: calling OSFILE from a BBC Master program that has taken the machine over (OS zero page and chip settings swapped back in around the call, shadow-RAM staging) and copying the loaded file into a sideways RAM bank. From the Alien 3 port. |
 
 | [`bbc/detok.py`](bbc/detok.py) | BBC BASIC detokeniser (lists a tokenised program; used to read the originals' front ends). |
