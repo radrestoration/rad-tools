@@ -104,7 +104,8 @@ def main():
         cmds.append('q')
         exe = beebjit_path(folder)
         if not os.path.exists(exe): raise ValueError(f'{exe}: no beebjit (BEEBJIT= in tools.cfg)')
-        args = [exe, '-headless'] + MACHINES[machine] + ['-fast', '-accurate', '-0', disc, '-autoboot', '-commands', ';'.join(cmds)]
+        fast = [] if any(c.startswith('keydown') for c in cmds) else ['-fast']    # beebjit's -fast drops keys (checked: the title never sees SPACE), so a script that presses keys runs at real speed
+        args = [exe, '-headless'] + MACHINES[machine] + fast + ['-accurate', '-0', disc, '-autoboot', '-commands', ';'.join(cmds)]
         t0 = time.time()
         with open(os.path.join(store, 'beebjit.log'), 'w') as log:
             subprocess.run(args, cwd=os.path.dirname(os.path.abspath(exe)), stdout=log, stderr=subprocess.STDOUT, timeout=a.timeout)

@@ -164,6 +164,7 @@ do_call:
         lda TOK
         sta ROMSEL_SH
         sta ROMSEL
+        cli                     ; interrupts on: the OS calls before this can leave them off, and OSRDCH (a title waiting for a key) gets no key without them
         jsr callit
         pla
         sta PTR+1
