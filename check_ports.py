@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds every port against this rad-tools and compares what it makes with the last good build, so a change here that alters a port shows up.
 
-    check_ports.py [PORT ...] [--ports DIR ...] [--quick] [--save] [--list] [--vice]
+    check_ports.py [PORT ...] [--ports DIR ...] [--quick] [--save] [--list] [--vice] [--beebjit]
 
 The ports are listed in ports.cfg (how each builds, which original files it needs).  Each is found as a git repository, by folder name or by its origin
 remote's name, up to two folders down in: every --ports DIR, else RAD_PORTS (environment, or RAD_PORTS= in rad-tools' tools.cfg; folders separated
@@ -20,6 +20,8 @@ tree is built as it is, uncommitted changes and all, and its build/ is made agai
 --vice: a port with a VICE script (ports.cfg: vice = c64/vice/PORT.vice) is then booted in VICE, with no window, and its screens are
 compared with the last good run's (c64/vice_check.py; needs x64sc 3.6 or later, and xvfb-run where there is no display).  A port whose
 files are DIFFERENT can still show the same screens: a layout change that the game doesn't show.
+--beebjit: the same for a BBC port with a beebjit script (ports.cfg: beebjit = bbc/beebjit/PORT.bbj; bbc/beebjit_check.py; needs a
+headless beebjit build, BEEBJIT= in the port's tools.cfg or the environment).
 --save saves every port that built as its last good build.  --quick leaves out the slow ones (Altered Beast).  --list shows where each port was found.
 The last good builds are kept in build/check_ports/ here (not committed).  Exit status: 1 when a port is DIFFERENT or FAILED."""
 import argparse, configparser, fnmatch, hashlib, json, os, re, shutil, subprocess, sys, time
@@ -134,6 +136,7 @@ def main():
     ap.add_argument('--save', action='store_true', help='save each build that worked as its last good build')
     ap.add_argument('--list', action='store_true', help='show where each port was found, and build nothing')
     ap.add_argument('--vice', action='store_true', help='boot the ports that have a VICE script (ports.cfg: vice) and compare their screens')
+    ap.add_argument('--beebjit', action='store_true', help='boot the ports that have a beebjit script (ports.cfg: beebjit) and compare their screens')
     a = ap.parse_args()
     ports = load_ports()
     for n in a.only:
@@ -186,15 +189,17 @@ def main():
         if a.save:
             json.dump(record, open(good_file, 'w'), indent=1, sort_keys=True)
             print(f'{"":{w}}  saved as the last good build')
-    if a.vice:
+    runs = ([('VICE', 'vice', 'c64/vice_check.py')] if a.vice else []) + ([('beebjit', 'beebjit', 'bbc/beebjit_check.py')] if a.beebjit else [])
+    for label, key, tool in runs:
         for n in names:
-            port, folder = ports[n], found[n] if n in built else None
-            if n not in built or not port.get('vice'): continue
-            for model in [None] + port.get('vice_models', '').split():
-                print(f'{n + (" " + model if model else ""):{w}}  VICE ...', end='', flush=True)
-                r = subprocess.run([sys.executable, os.path.join(RAD, 'c64', 'vice_check.py'), os.path.join(RAD, port['vice']), '--dir', folder, '--quiet']
+            port = ports[n]
+            if n not in built or not port.get(key): continue
+            for model in [None] + port.get(key + '_models', '').split():
+                tag = f'{n + (" " + model if model else ""):{w}}  {label}'
+                print(tag + ' ...', end='', flush=True)
+                r = subprocess.run([sys.executable, os.path.join(RAD, tool), os.path.join(RAD, port[key]), '--dir', found[n], '--quiet']
                                    + (['--model', model] if model else []) + (['--save'] if a.save else []), capture_output=True, text=True)
-                print('\r' + f'{n + (" " + model if model else ""):{w}}  VICE: ' + (r.stdout.strip() or r.stderr.strip().splitlines()[-1]))
+                print('\r' + tag + ': ' + (r.stdout.strip() or (r.stderr.strip().splitlines() or ['FAILED'])[-1]))
                 if r.returncode: bad += 1
     return 1 if bad else 0
 

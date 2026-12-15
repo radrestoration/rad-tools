@@ -27,9 +27,12 @@ copies in ~/.local/share/vice); none are kept here.  With no display (a cloud bu
 The last good screens are kept in STORE/NAME.png (default: rad-tools build/check_ports/vice/PORT/; not committed: they are the game's
 pictures).  --save makes this run the last good one.  Exit status: 0 same or new, 1 different or failed.
 """
-import argparse, os, shutil, socket, struct, subprocess, sys, tempfile, time
+import argparse, os, shutil, socket, struct, subprocess, sys, time
 
 RAD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(RAD, 'common'))
+import shotcmp
+from PIL import Image
 JOY = {'up': 1, 'down': 2, 'left': 4, 'right': 8, 'fire': 16}
 
 
@@ -164,36 +167,6 @@ def address(word, lbl, folder):
     return a
 
 
-def blobs(diff, w):
-    """the changed pixels grouped into touching areas (8 directions): a list of pixel counts"""
-    left, out = set(diff), []
-    while left:
-        stack, n = [left.pop()], 0
-        while stack:
-            i = stack.pop(); n += 1
-            x, y = i % w, i // w
-            for dx in (-1, 0, 1):
-                for dy in (-1, 0, 1):
-                    j = (y + dy) * w + x + dx
-                    if j in left and 0 <= x + dx < w: left.remove(j); stack.append(j)
-        out.append(n)
-    return out
-
-
-def save_png(path, w, h, pix, pal, mark=None):
-    from PIL import Image
-    im = Image.frombytes('P', (w, h), pix)
-    flat = [c for rgb in pal for c in rgb] + ([255, 0, 255] if mark else [])
-    im.putpalette(flat + [0] * (768 - len(flat)))
-    im.save(path)
-
-
-def load_png(path):
-    from PIL import Image
-    im = Image.open(path)
-    return im.size[0], im.size[1], im.tobytes(), im.getpalette()
-
-
 def x64sc_cmd(folder):
     """X64SC from the environment, else the port's tools.cfg, else x64sc"""
     x = os.environ.get('X64SC')
@@ -263,30 +236,11 @@ def main():
                 dots = int(f[3]) if len(f) > 3 and f[2] == 'dots' else None
                 pal = pal or m.palette()
                 w, h, pix = m.display()
-                name = f[1]
-                new = os.path.join(store, name + '.new.png')
-                save_png(new, w, h, pix, pal)
-                good = os.path.join(store, name + '.png')
-                if not os.path.exists(good):
-                    os.replace(new, good); results.append((name, 'new')); continue
-                gw, gh, gpix, _ = load_png(good)
-                if (gw, gh) == (w, h) and gpix == pix:
-                    os.remove(new); results.append((name, 'same')); continue
-                bad += 1
-                if (gw, gh) != (w, h):
-                    results.append((name, f'DIFFERENT: {w}x{h}, was {gw}x{gh}'))
-                else:
-                    diff = [i for i in range(len(pix)) if pix[i] != gpix[i]]
-                    xs, ys = [i % w for i in diff], [i // w for i in diff]
-                    mark = bytearray(gpix)
-                    for i in diff: mark[i] = len(pal)
-                    save_png(os.path.join(store, name + '.diff.png'), w, h, bytes(mark), pal, mark=True)
-                    b = blobs(diff, w)
-                    if dots is not None and max(b) <= 4 and len(b) <= dots:
-                        bad -= 1; os.remove(new); results.append((name, f'same but {len(b)} dots (stars)')); continue
-                    big = sorted(b, reverse=True)
-                    results.append((name, f'DIFFERENT: {len(diff)} pixels in {len(b)} places (the largest {big[0]}), x {min(xs)}-{max(xs)} y {min(ys)}-{max(ys)}'))
-                if a.save: os.replace(new, good)
+                im = Image.frombytes('P', (w, h), pix)
+                im.putpalette([c for rgb in pal for c in rgb] + [0] * (768 - 3 * len(pal)))
+                r = shotcmp.compare(store, f[1], im, dots, a.save)
+                results.append((f[1], r.text))
+                if not r.ok: bad += 1
             else: raise ValueError(f'{op}: not a command')
         where = None
     except EOFError:
