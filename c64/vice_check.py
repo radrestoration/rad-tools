@@ -13,10 +13,12 @@ same VICE: screens are compared exactly, pixel by pixel (palette indices, so the
 The script (one command a line, '#' starts a comment; paths are in the port's folder):
     model ntsc                    VICE's -model (before boot; default: VICE's own, PAL)
     boot build/c64/game.d64       autostart a .d64 (true drive emulation) or a .prg (put straight into memory)
+    cart game.crt                 start with this cartridge in (before boot, or instead of it: the machine starts from the cartridge)
     until LABEL [FILE.lbl] [N]    run until the CPU executes LABEL (a VICE label file from ld65 -Ln, or $hex), the N'th time (default 1)
     frames N                      run until N more frames have started (50 a second PAL, 60 NTSC)
     run N                         run N more instructions
     press fire|up|down|left|right N   hold joystick 2 for N frames, then let go (fire+left for both)
+    type TEXT                     put TEXT into the KERNAL's keyboard buffer, as if typed (for a program that reads keys with GETIN)
     shot NAME                     run on to the bottom border (so the whole screen is one frame), take the screen and compare it with
                                   NAME from the last good run.  "shot NAME dots N": up to N changed dots (4 pixels or fewer each: a star moved a line)
                                   still count as the same: a starfield whose phase moves when the code before it changes
@@ -115,6 +117,7 @@ class Mon:
         """run until the raster is in first..end-1 (steps of 40 instructions: a few lines at most)"""
         while not first <= self.raster() < end: self.run(40)
 
+    def type(self, text): self.cmd(0x72, bytes([len(text)]) + text.encode('ascii'))
     def joy(self, port, value): self.cmd(0xa2, struct.pack('<HH', port, value))
     def mem(self, start, n): return self.cmd(0x01, struct.pack('<BHHBH', 0, start, start + n - 1, 0, 0))[2:]
 
@@ -210,6 +213,8 @@ def main():
     args = pre + ['-default', '-silent', '-sounddev', 'dummy', '-warp', '+autostart-delay-random', '-drive8truedrive', '-controlport2device', '37',
                           '-limitcycles', str(int(a.limit * 1_000_000)), '-binarymonitor', '-binarymonitoraddress', f'ip4://127.0.0.1:{port}']
     if model: args[len(pre):len(pre)] = ['-model', model]
+    for _, f in steps:
+        if f[0] == 'cart': args += ['-cartcrt', os.path.join(folder, f[1])]
     proc = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
     results, bad, where = [], 0, None
     say = (lambda s: None) if a.quiet else print
@@ -221,12 +226,13 @@ def main():
         for n, f in steps:
             where = f'line {n}: {" ".join(f)}'
             op = f[0]
-            if op == 'model': continue
+            if op in ('model', 'cart'): continue
             elif op == 'boot': m.autostart(os.path.join(folder, f[1]))
             elif op == 'until':
                 times = int(f.pop()) if f[-1].isdigit() else 1
                 m.until(address(f[1], f[2] if len(f) > 2 else None, folder), times)
             elif op == 'frames': m.frames(int(f[1]))
+            elif op == 'type': m.type(' '.join(f[1:]))
             elif op == 'run': m.run(int(f[1]))
             elif op == 'press':
                 m.joy(1, 0x1f & ~sum(JOY[d] for d in f[1].split('+'))); m.frames(int(f[2])); m.joy(1, 0x1f)

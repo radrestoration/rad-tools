@@ -1,5 +1,5 @@
-# Populous (BBC Master): the title, a key, the next screen.  Until the loader's "press a key" fix is in, the second screen is the title
-# still waiting for the key: then it shows DIFFERENT, check it and --save.
+# Populous (BBC Master): the title, a key, the next screen (the game's map and land).  Before the loader's "press a key" fix (bbc/loader.s,
+# interrupts on in the call step) and real-speed keys in beebjit_check, the second screen was the title still waiting for the key.
 machine master
 boot build/POPULOUS.ssd
 at 45

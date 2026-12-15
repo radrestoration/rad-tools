@@ -1,0 +1,17 @@
+# Crazee Rider (C64): the disk through the 1541 (true drive emulation), the loading picture, the loader, the title, a race.
+# c64/vice_check.py c64/vice/crazeerider.vice --dir PORT  (check_ports.py --vice runs it after the build)
+# (No label files are made here, so the steps are addresses and frames.)
+boot build/c64/CrazeeRider-c64.d64
+until $0335                         # the loading picture has had its 3 seconds; its loader (copied to $0334) loads "game" through the 1541
+frames 10
+shot picture
+until $080d                         # the game, loaded, at its entry
+frames 100
+shot title
+press fire 30                       # (the title wants fire held for a while: a short press is missed)
+frames 100
+shot start dots 200
+frames 300
+shot lights dots 200
+frames 600
+shot race dots 200

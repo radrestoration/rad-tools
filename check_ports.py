@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds every port against this rad-tools and compares what it makes with the last good build, so a change here that alters a port shows up.
 
-    check_ports.py [PORT ...] [--ports DIR ...] [--quick] [--save] [--list] [--vice] [--beebjit]
+    check_ports.py [PORT ...] [--ports DIR ...] [--quick] [--save] [--list] [--fetch] [--vice] [--beebjit]
 
 The ports are listed in ports.cfg (how each builds, which original files it needs).  Each is found as a git repository, by folder name or by its origin
 remote's name, up to two folders down in: every --ports DIR, else RAD_PORTS (environment, or RAD_PORTS= in rad-tools' tools.cfg; folders separated
@@ -22,6 +22,8 @@ compared with the last good run's (c64/vice_check.py; needs x64sc 3.6 or later, 
 files are DIFFERENT can still show the same screens: a layout change that the game doesn't show.
 --beebjit: the same for a BBC port with a beebjit script (ports.cfg: beebjit = bbc/beebjit/PORT.bbj; bbc/beebjit_check.py; needs a
 headless beebjit build, BEEBJIT= in the port's tools.cfg or the environment).
+--fetch: a port whose needs are not there and that has a fetch command (ports.cfg: fetch, e.g. cloning the original's public source into
+upstream/) runs it first, in its folder.  Files that are not public (disc images, a game's data) have no fetch and stay skipped.
 --save saves every port that built as its last good build.  --quick leaves out the slow ones (Altered Beast).  --list shows where each port was found.
 The last good builds are kept in build/check_ports/ here (not committed).  Exit status: 1 when a port is DIFFERENT or FAILED."""
 import argparse, configparser, fnmatch, hashlib, json, os, re, shutil, subprocess, sys, time
@@ -135,6 +137,7 @@ def main():
     ap.add_argument('--quick', action='store_true', help='leave out the slow ports')
     ap.add_argument('--save', action='store_true', help='save each build that worked as its last good build')
     ap.add_argument('--list', action='store_true', help='show where each port was found, and build nothing')
+    ap.add_argument('--fetch', action='store_true', help="run a port's fetch command (ports.cfg: fetch) when what it needs is not there")
     ap.add_argument('--vice', action='store_true', help='boot the ports that have a VICE script (ports.cfg: vice) and compare their screens')
     ap.add_argument('--beebjit', action='store_true', help='boot the ports that have a beebjit script (ports.cfg: beebjit) and compare their screens')
     a = ap.parse_args()
@@ -156,6 +159,14 @@ def main():
         if a.quick and port.get('slow', '').lower() in ('yes', 'true', '1'):
             print(head + 'skipped: slow (--quick)'); continue
         miss = missing_needs(folder, port.get('needs'))
+        if miss and a.fetch and port.get('fetch'):
+            print(head + 'fetching ...', end='', flush=True)
+            os.makedirs(STORE, exist_ok=True)
+            with open(os.path.join(STORE, n + '.fetch.log'), 'w') as f:
+                subprocess.run(port['fetch'], shell=True, cwd=folder, stdout=f, stderr=subprocess.STDOUT)
+            print('\r', end='')
+            time.sleep(1.1)                             # so what was fetched is older than the build's start (build: since)
+            miss = missing_needs(folder, port.get('needs'))
         if miss:
             print(head + 'skipped: needs ' + (port.get('missing') or miss)); continue
         print(head + 'building ...', end='', flush=True)

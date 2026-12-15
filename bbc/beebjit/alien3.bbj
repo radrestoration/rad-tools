@@ -1,0 +1,19 @@
+# Alien 3 (BBC Master): the title, fire (RETURN) for the menu, START, the
+# stage page (which waits for fire), then the first level.
+machine master
+boot build/A3.dsd
+at 30
+shot title
+key RETURN 0.3
+at 40
+key RETURN 0.3
+at 50
+shot menu
+key RETURN 0.3
+at 65
+shot stage
+key RETURN 0.3
+at 80
+shot play dots 200
+at 90
+shot play2 dots 200

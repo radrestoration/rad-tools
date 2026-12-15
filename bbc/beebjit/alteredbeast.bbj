@@ -1,0 +1,12 @@
+# Altered Beast (BBC Master): the intro and title (about 50 s with the
+# loading), fire (RETURN) to start, level 1, then a walk to the right.
+machine master
+boot build/AB-GAME.ssd
+at 50
+shot title
+key RETURN 0.3
+at 80
+shot play dots 200
+key RIGHT 2
+at 85
+shot walk dots 200

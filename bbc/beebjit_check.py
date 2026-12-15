@@ -21,8 +21,8 @@ The script (one command a line, '#' starts a comment; paths are in the port's fo
                                   common/shotcmp.py)
 
 beebjit: BEEBJIT in the environment or the port's tools.cfg, else beebjit on the PATH; build it headless with its build_headless_opt.sh.
-It reads its ROMs from roms/ beside it, so none are kept here.  The last good screens are kept in STORE/NAME.png (default: rad-tools
-build/check_ports/beebjit/PORT/; not committed: they are the game's pictures).  Exit status: 0 same or new, 1 different or failed.
+It reads its ROMs from roms/ beside it (beside the real file, when beebjit on the PATH is a link to it), so none are kept here.  The last
+good screens are kept in STORE/NAME.png (default: rad-tools build/check_ports/beebjit/PORT/; not committed: they are the game's pictures).  Exit status: 0 same or new, 1 different or failed.
 """
 import argparse, os, shutil, subprocess, sys, tempfile, time
 
@@ -108,7 +108,7 @@ def main():
         args = [exe, '-headless'] + MACHINES[machine] + fast + ['-accurate', '-0', disc, '-autoboot', '-commands', ';'.join(cmds)]
         t0 = time.time()
         with open(os.path.join(store, 'beebjit.log'), 'w') as log:
-            subprocess.run(args, cwd=os.path.dirname(os.path.abspath(exe)), stdout=log, stderr=subprocess.STDOUT, timeout=a.timeout)
+            subprocess.run(args, cwd=os.path.dirname(os.path.realpath(exe)), stdout=log, stderr=subprocess.STDOUT, timeout=a.timeout)
         secs = time.time() - t0
         from PIL import Image
         results, bad = [], 0

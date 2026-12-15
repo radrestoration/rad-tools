@@ -1,0 +1,12 @@
+# Santa's Sleigh (C64): the instructions, the sound question (answered Y
+# with the keyboard), fire to start, then the first room.
+boot build/santa.d64
+until flush_keys build/santa.lbl
+frames 5
+shot instructions
+type Y
+frames 20
+press fire 5
+until play build/santa.lbl
+frames 100
+shot room
