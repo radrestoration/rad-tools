@@ -21,7 +21,8 @@ Lessons from earlier ports: `rad-tools/docs/PORTING-NOTES.md`.  Releasing: `rad-
 
 ## Open
 
-- Port the BBC game's logic; the PAL / NTSC pacing is already in `src/main.s` (one `ticks` per BBC frame).
+- Port the BBC game's logic; the PAL / NTSC pacing is already in `src/main.s` (one `ticks` per BBC frame).  A BeebAsm source
+  translates to ca65 with `tools/beebasm2ca65.py` (rad-tools common/).
 - Graphics conversion: `common/modes.py`, `common/palette.py`.
 - Sound conversion: `common/soundmap.py`, `c64/sid.s`, `c64/sidtab.py`.
 - Loading screens and the loader chain: `c64/loader/kload.s`.

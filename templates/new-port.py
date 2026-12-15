@@ -13,9 +13,10 @@ RAD = os.path.dirname(HERE)
 SHIMS = {   # template -> [(module in rad-tools, name of the stand-in, extra line)]
     'bbc2c64': [('c64/d64.py', 'd64.py', None), ('c64/prg.py', 'prg.py', None), ('c64/sidtab.py', 'sidtab.py', None), ('c64/timing.py', 'timing.py', None), ('c64/target.py', 'target.py', None),
                 ('common/simc64.py', 'simc64.py', None), ('common/sim6502.py', 'sim6502.py', 'CPU = PlatformCPU'), ('common/soundmap.py', 'soundmap.py', None),
-                ('common/palette.py', 'palette.py', None), ('common/modes.py', 'modes.py', None), ('common/shot.py', 'shot.py', None), ('common/levelselect.py', 'levelselect.py', None)],
+                ('common/palette.py', 'palette.py', None), ('common/modes.py', 'modes.py', None), ('common/shot.py', 'shot.py', None), ('common/levelselect.py', 'levelselect.py', None),
+                ('common/beebasm2ca65.py', 'beebasm2ca65.py', None)],
     'c642bbc': [('bbc/disc.py', 'disc.py', None), ('bbc/disctest.py', 'disctest.py', None), ('bbc/lz4pack.py', 'lz4pack.py', None), ('c64-on-bbc/translate.py', 'translate.py', None),
-                ('c64-on-bbc/c64.py', 'c64.py', None), ('c64-on-bbc/zpmap.py', 'zpmap.py', None), ('c64-on-bbc/sim/logicsim.py', 'logicsim.py', None),
+                ('c64-on-bbc/c64.py', 'c64.py', None), ('c64-on-bbc/zpmap.py', 'zpmap.py', None), ('c64-on-bbc/sidsn.py', 'sidsn.py', None), ('c64-on-bbc/sim/logicsim.py', 'logicsim.py', None),
                 ('c64-on-bbc/sim/chain.py', 'chain.py', None), ('c64-on-bbc/sim/equiv.py', 'equiv.py', None), ('common/simbbc.py', 'simbbc.py', None),
                 ('common/sim6502.py', 'sim6502.py', 'CPU = PlatformCPU'), ('common/soundmap.py', 'soundmap.py', None), ('common/palette.py', 'palette.py', None),
                 ('common/modes.py', 'modes.py', None), ('common/shot.py', 'shot.py', None), ('common/levelselect.py', 'levelselect.py', None)],

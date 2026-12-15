@@ -15,12 +15,16 @@ LD65 ?= $(CC65_HOME)/bin/ld65
 endif
 CA65   ?= ca65
 LD65   ?= ld65
+override CA65 := $(call tilde,$(CA65))
+override LD65 := $(call tilde,$(LD65))
 PYTHON ?= python3
 BEM    ?= b-em
 RAD_TOOLS ?= $(firstword $(wildcard ../tools/rad-tools ../../tools/rad-tools ../../../tools/rad-tools ../rad-tools))
 override RAD_TOOLS := $(call tilde,$(RAD_TOOLS))
 
 B    := build
+# the kit's 6502 includes: rad-tools bbc/ (lz4unpack.inc ...) and c64-on-bbc/hal/ (sidsn.s or sid2sn.s, tick.inc ...), so src/ can .include them by name
+ASFLAGS := -g -I src -I $(RAD_TOOLS)/bbc -I $(RAD_TOOLS)/c64-on-bbc/hal
 GAME := $(B)/GAME
 SSD  := $(B)/@ZIPNAME@.ssd
 ZIP  := $(B)/@ZIPNAME@-BBC.zip
@@ -39,7 +43,7 @@ help:
 
 $(GAME).bin: src/game.s src/bbc.cfg
 	@mkdir -p $(B)
-	$(CA65) -g -o $(B)/game.o src/game.s
+	$(CA65) $(ASFLAGS) -o $(B)/game.o src/game.s
 	$(LD65) -C src/bbc.cfg -m $(B)/game.map --dbgfile $(B)/game.dbg -o $@ $(B)/game.o
 
 disc: $(SSD)

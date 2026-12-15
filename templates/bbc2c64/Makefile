@@ -13,6 +13,8 @@ LD65 ?= $(CC65_HOME)/bin/ld65
 endif
 CA65   ?= ca65
 LD65   ?= ld65
+override CA65 := $(call tilde,$(CA65))
+override LD65 := $(call tilde,$(LD65))
 PYTHON ?= python3
 X64SC  ?= x64sc
 RAD_TOOLS ?= $(firstword $(wildcard ../tools/rad-tools ../../tools/rad-tools ../../../tools/rad-tools ../rad-tools))

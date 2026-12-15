@@ -13,7 +13,7 @@ Shared build tools for the Rad Restoration retro ports.
 | [`c64-on-bbc/`](c64-on-bbc/) | Running original C64 logic on the BBC: translate and patch, the 6502 hardware layer, test support. |
 | [`mk/port.mk`](mk/port.mk), [`release.mk`](release.mk) | The Makefile plumbing: finding rad-tools, `make release` / `publish` / `check-release`. |
 | [`docs/`](docs/) | [`RELEASE-CHECKLIST.md`](docs/RELEASE-CHECKLIST.md), [`PORTING-NOTES.md`](docs/PORTING-NOTES.md) (lessons for each direction). |
-| [`templates/`](templates/) | Starters for a new port: `bbc2c64`, `c642bbc` (`new-port.py` makes one: wired to the kit, with release.mk, tests, NOTES.md, the README layout). |
+| [`templates/`](templates/) | Starters for a new port: `bbc2c64`, `c642bbc` (`new-port.py` makes one: wired to the kit, with release.mk, tests, NOTES.md, the README layout; a `c642bbc` port's source can `.include` `lz4unpack.inc`, `sidsn.s`, `sid2sn.s` and `tick.inc` by name). Tests: `tests/test_templates.py`. |
 | `sim/sim6502.py`, `util/toolcfg.py`, `c64-on-bbc/sim/bbcos.py`, `c64-on-bbc/snd.py`, `pds2ca65` | Symlinks to the moved files in `common/`, so ports and stand-ins that name the old paths keep working. |
 
 `make_shim.py --refresh tools` rewrites a port's stand-ins after a module moves.  Every port finds rad-tools the same way: Python through its generated `tools/radtools.py` (`make_shim.py --bootstrap`) and stand-ins, Make through the snippet at the top of
@@ -111,6 +111,7 @@ tests/test_c64.py                         c64/ (needs ca65 / ld65; checks .d64 f
 tests/test_pack.py                        pack/ and bbc/lz4pack.py: every compressor decodes back (lzsa2 when lzsa is installed)
 tests/test_dfs.py                         the disc writer, reader and file placement
 tests/test_disc.py                        the disc builder and the shared loader (needs ca65 / ld65)
+tests/test_templates.py                   new-port.py makes each template, which builds and passes its tests; the kit's includes by name (needs make, ca65 / ld65)
 tests/test_sim6502.py                     the simulator, PlatformCPU, and the port stand-ins
 c64-on-bbc/tests/test_c64_on_bbc.py       c64-on-bbc/ (needs ca65 / ld65)
 common/pds2ca65/tests/test_pds2ca65.py    the translator

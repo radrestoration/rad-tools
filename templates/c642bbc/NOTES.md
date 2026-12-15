@@ -24,5 +24,7 @@ Lessons from earlier ports: `rad-tools/docs/PORTING-NOTES.md`.  Releasing: `rad-
 
 - Decide the BBC mode and the memory map (main RAM, shadow RAM, the four sideways banks).
 - Translate the logic (`make logic`, `tools/build_logic.py`), write the renderer and the hardware layer.
-- Sound: SID -> SN (`c64-on-bbc/hal/sid2sn.s`).
+- Sound: SID -> SN: `c64-on-bbc/hal/sid2sn.s` (the lighter one: the player writes the stand-in SID), or `hal/sidsn.s` with its model
+  `tools/sidsn.py` (16-bit envelopes, exact pitch; options in its header).  Both are on the include path.
+- Packed data: `tools/lz4pack.py` packs, `.include "lz4unpack.inc"` (rad-tools bbc/) unpacks.
 - The disc: files, sides, loader steps (`tools/make_disc.py`).
