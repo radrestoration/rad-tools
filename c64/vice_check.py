@@ -12,7 +12,8 @@ same VICE: screens are compared exactly, pixel by pixel (palette indices, so the
 
 The script (one command a line, '#' starts a comment; paths are in the port's folder):
     model ntsc                    VICE's -model (before boot; default: VICE's own, PAL)
-    boot build/c64/game.d64       autostart a .d64 (true drive emulation) or a .prg (put straight into memory)
+    boot build/c64/game.d64       autostart a .d64 (true drive emulation) or a .prg (put straight into memory: -autostartprgmode 1,
+                                  so a 60 KB PRG that also fills $E000-$FFFF under the KERNAL is in place at once)
     until LABEL [FILE.lbl] [N]    run until the CPU executes LABEL (a VICE label file from ld65 -Ln, or $hex), the N'th time (default 1)
     frames N                      run until N more frames have started (50 a second PAL, 60 NTSC)
     run N                         run N more instructions
@@ -207,7 +208,7 @@ def main():
     port, t0 = free_port(), time.time()
     log = open(os.path.join(store, 'vice.log'), 'w')
     pre = x64sc_cmd(folder)
-    args = pre + ['-default', '-silent', '-sounddev', 'dummy', '-warp', '+autostart-delay-random', '-drive8truedrive', '-controlport2device', '37',
+    args = pre + ['-default', '-silent', '-sounddev', 'dummy', '-warp', '+autostart-delay-random', '-drive8truedrive', '-autostartprgmode', '1', '-controlport2device', '37',
                           '-limitcycles', str(int(a.limit * 1_000_000)), '-binarymonitor', '-binarymonitoraddress', f'ip4://127.0.0.1:{port}']
     if model: args[len(pre):len(pre)] = ['-model', model]
     proc = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
