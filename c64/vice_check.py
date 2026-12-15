@@ -24,6 +24,8 @@ The script (one command a line, '#' starts a comment; paths are in the port's fo
     peek ADDR [N]                 print N bytes (default 1) of C64 memory, for writing scripts
     store ADDR [END] [N]          run until the CPU writes to ADDR (..END), the N'th time; then regs shows the writer (PC is after it)
     regs                          print the CPU's registers (PC, A, X, Y, SP, flags), for finding where a port has stopped
+    sidlog ADDR N FILE            save 25 bytes at ADDR (a port's copy of the SID registers) once a frame for N frames, into FILE in the
+                                  store; c64/sidwav.py makes a WAV of it to listen to (VICE makes no sound in warp mode)
     poke ADDR BYTE ...            write bytes (hex) into C64 memory: a test hook, e.g. a key the port's own scan ORs in each frame
 
 VICE: x64sc (VICE 3.6 or later, for the binary monitor), X64SC in the environment or tools.cfg.  The ROMs come with VICE (or your own
@@ -257,6 +259,11 @@ def main():
             elif op == 'run': m.run(int(f[1]))
             elif op == 'press':
                 m.joy(1, 0x1f & ~sum(JOY[d] for d in f[1].split('+'))); m.frames(int(f[2])); m.joy(1, 0x1f)
+            elif op == 'sidlog':                                           # sidlog ADDR FRAMES FILE: 25 bytes (a SID register copy) a frame
+                a0, n = address(f[1], None, folder), int(f[2])
+                with open(os.path.join(store, f[3]), 'wb') as out:
+                    for _ in range(n): m.frames(1); out.write(m.mem(a0, 25))
+                say(f'{f[3]}: {n} frames (make a WAV with c64/sidwav.py)')
             elif op == 'peek':
                 say(f'{f[1]}: ' + m.mem(address(f[1], None, folder), int(f[2]) if len(f) > 2 else 1).hex(' '))
             elif op == 'regs':
