@@ -4,9 +4,24 @@
 ; which also writes sidsn.inc (write_tables(dir)).  The fuller of the two converters here: a 16-bit envelope per voice, exact pitch
 ; (notes under 122 Hz folded up), gates switched off within a frame, per-voice mute (MUS_MUTE) and fade.  sid2sn.s (Alien 3's) is
 ; the lighter one, for a port whose player writes the stand-in SID directly.
-; Wants: SIDSH, GOFF, SN_OUT (A = byte; keeps X), and sidsn.inc (on the include path: the port's build directory).
+; Wants: SIDSH, GOFF (not with SIDSN_NO_GOFF), SN_OUT (A = byte; keeps X), and sidsn.inc (on the include path: the port's build directory).
+;
+; A port can set these before the .include (each is optional; with none, the converter is the one Altered Beast uses):
+;   SIDSN_GAIN = 1      MUS_GAIN (attenuation steps taken off every voice that is sounding) in place of MUS_MUTE.  Model: Conv(gain).
+;   SIDSN_OWN = 1       MT_OWN: channels a sound effect owns this frame (bit n = tone n, bit 3 = noise); the converter leaves them
+;                       alone and rewrites them once they are free.  The port sets MT_OWN in SIDSN_FRAME_BEGIN.
+;   SIDSN_NO_GOFF = 1   no GOFF: a gate switched off and on within one frame does not restart the note (the model's off=(0, 0, 0)).
+; and these macros (.macro ... .endmacro before the .include):
+;   SIDSN_FRAME_BEGIN   run at the start of MUS_CONVERT (for example jsr SN_BEGIN, and setting MT_OWN)
+;   SIDSN_FRAME_END     ends MUS_CONVERT in place of rts (for example jmp SN_END)
+;   SIDSN_STATE_SEG     the segment for the converter's state (default BSS)
+;   SIDSN_TEMP_SEG      a segment for its temporaries, MT_* (default: the same as the state)
 .pushseg
+.if .definedmacro(SIDSN_STATE_SEG)
+        SIDSN_STATE_SEG
+.else
 .segment "BSS"
+.endif
 MUS_LVL_L: .res 3               ; envelope level (16 bit) per voice
 MUS_LVL_H: .res 3
 MUS_PH:    .res 3               ; 0 attack, 1 decay, 2 sustain, 3 release
@@ -20,9 +35,16 @@ MUS_N_L:   .res 3               ; ... and its period
 MUS_N_H:   .res 3
 MUS_LR:    .res 1
 MUS_LNA:   .res 1
+.ifdef SIDSN_GAIN
+MUS_GAIN:  .res 1               ; attenuation steps taken off (0 = as the model has it)
+.else
 MUS_MUTE:  .res 1               ; bit n: voice n silenced
+.endif
 MUS_NATT:  .res 1
 MUS_RATE:  .res 1
+.if .definedmacro(SIDSN_TEMP_SEG)
+        SIDSN_TEMP_SEG
+.endif
 MT_CTRL:   .res 1
 MT_AD:     .res 1
 MT_SR:     .res 1
@@ -32,6 +54,9 @@ MT_ATT:    .res 1
 MT_TG:     .res 1
 MT_S:      .res 1
 MT_V:      .res 1
+.ifdef SIDSN_OWN
+MT_OWN:    .res 1               ; channels a sound effect owns: bit n = tone n, bit 3 = noise
+.endif
 MT_M:      .res 2
 MT_Q:      .res 2
 MT_P:      .res 2
@@ -248,6 +273,9 @@ MC_ENV:
 
 ; one frame of conversion: SIDSH -> SN writes
 MUS_CONVERT:
+.if .definedmacro(SIDSN_FRAME_BEGIN)
+        SIDSN_FRAME_BEGIN
+.endif
         lda #15
         sta MUS_NATT
         ldx #0
@@ -273,13 +301,16 @@ MUS_CONVERT:
         beq @ph
 @rel:   lda #3
 @ph:    sta MUS_PH,x
-@ng:    lda MUS_GATE,x          ; gate off and on again within the frame: the note restarts
+@ng:
+.ifndef SIDSN_NO_GOFF
+        lda MUS_GATE,x          ; gate off and on again within the frame: the note restarts
         beq @ng2
         ldy MVOFF,x
         lda GOFF,y
         beq @ng2
         lda #0
         sta MUS_PH,x
+.endif
 @ng2:   jsr MC_ENV
         lda MT_CTRL             ; attenuation from the level; silent without a waveform or a frequency
         and #$F0
@@ -298,11 +329,22 @@ MUS_CONVERT:
         bcs @gt                 ; (always: the carry is set here)
 @off:   lda #15
         sta MT_ATT
+.ifdef SIDSN_GAIN
+@gt:    lda MT_ATT              ; louder by MUS_GAIN (a silent voice stays silent)
+        cmp #15
+        beq @gd
+        sec
+        sbc MUS_GAIN
+        bcs :+
+        lda #0
+:       sta MT_ATT
+.else
 @gt:    lda MBIT,x              ; muted from the keyboard (the test program)
         and MUS_MUTE
         beq @gd
         lda #15
         sta MT_ATT
+.endif
 @gd:    lda MT_CTRL
         bpl @tone
         ldy #0                  ; Y = 1: this noise voice goes through the low-pass filter (a low thump on the C64, not hiss)
@@ -340,7 +382,18 @@ MUS_CONVERT:
 @rs:    sta MUS_RATE
 @nn:    lda #15
         sta MT_ATT
-@tone:  lda MT_ATT
+@tone:
+.ifdef SIDSN_OWN
+        lda MBIT,x              ; this tone channel belongs to a sound effect: leave it, forget what we wrote
+        and MT_OWN
+        beq @mine
+        lda #$FF
+        sta MUS_LA,x
+        sta MUS_LN_H,x
+        bne @next
+@mine:
+.endif
+        lda MT_ATT
         cmp #15
         beq @att
         lda MT_FL               ; period, converted again only when the frequency changed
@@ -393,7 +446,14 @@ MUS_CONVERT:
         cpx #3
         beq :+
         jmp @voice
+.ifdef SIDSN_OWN
+:       lda MT_OWN              ; the noise channel
+        and #8
+        bne @ninv
+        lda MUS_NATT
+.else
 :       lda MUS_NATT            ; the noise channel
+.endif
         cmp #15
         beq @na
         lda MUS_RATE
@@ -408,8 +468,21 @@ MUS_CONVERT:
         sta MUS_LNA
         ora #$F0
         jsr SN_OUT
-@end:   lda #0                  ; the gate-off marks are for one frame
+.ifdef SIDSN_OWN
+        jmp @end
+@ninv:  lda #$FF                ; a sound effect has the noise channel: forget what we wrote
+        sta MUS_LNA
+        sta MUS_LR
+.endif
+@end:
+.ifndef SIDSN_NO_GOFF
+        lda #0                  ; the gate-off marks are for one frame
         sta GOFF
         sta GOFF+7
         sta GOFF+14
+.endif
+.if .definedmacro(SIDSN_FRAME_END)
+        SIDSN_FRAME_END
+.else
         rts
+.endif
