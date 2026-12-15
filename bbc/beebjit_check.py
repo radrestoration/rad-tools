@@ -12,6 +12,7 @@ same beebjit: screens are compared exactly (common/shotcmp.py).
 
 The script (one command a line, '#' starts a comment; paths are in the port's folder):
     machine master                master (default: Master 128, MOS 3.20), mos35, compact, or b (Model B)
+    swram BANK                    make ROM bank BANK (hex) sideways RAM (a Model B game that needs it; once a bank)
     boot build/game.ssd           the disc in drive 0, booted with Shift+Break
     at SECONDS                    run until SECONDS after power-on
     wait SECONDS                  run SECONDS more
@@ -55,7 +56,7 @@ def beebjit_path(folder):
             if k.strip() == 'BEEBJIT' and v.strip(): x = v.strip()
     except OSError: pass
     x = os.path.expanduser(x or 'beebjit')
-    return x if os.sep in x else (shutil.which(x) or x)
+    return os.path.realpath(x if os.sep in x else (shutil.which(x) or x))    # realpath: beebjit finds roms/ beside the real file, not a symlink
 
 
 def main():
@@ -71,7 +72,7 @@ def main():
     store = a.store or os.path.join(RAD, 'build', 'check_ports', 'beebjit', os.path.basename(folder))
     os.makedirs(store, exist_ok=True)
     tmp = tempfile.mkdtemp(prefix='beebjit_check.')
-    args, cmds, shots, t, machine, disc = [], [], [], 0, 'master', None
+    args, cmds, shots, t, machine, disc, extra = [], [], [], 0, 'master', None, []
     try:
         for n, line in enumerate(open(a.script), 1):
             f = line.split('#', 1)[0].split()
@@ -84,6 +85,7 @@ def main():
             if op == 'machine':
                 if f[1] not in MACHINES: raise ValueError(f'line {n}: machine {f[1]}: one of {", ".join(MACHINES)}')
                 machine = f[1]
+            elif op == 'swram': extra += ['-swram', f[1]]
             elif op == 'boot': disc = os.path.join(folder, f[1])
             elif op == 'at': run_to(int(float(f[1]) * HZ))
             elif op == 'wait': run_to(t + int(float(f[1]) * HZ))
@@ -105,7 +107,7 @@ def main():
         exe = beebjit_path(folder)
         if not os.path.exists(exe): raise ValueError(f'{exe}: no beebjit (BEEBJIT= in tools.cfg)')
         fast = [] if any(c.startswith('keydown') for c in cmds) else ['-fast']    # beebjit's -fast drops keys (checked: the title never sees SPACE), so a script that presses keys runs at real speed
-        args = [exe, '-headless'] + MACHINES[machine] + fast + ['-accurate', '-0', disc, '-autoboot', '-commands', ';'.join(cmds)]
+        args = [exe, '-headless'] + MACHINES[machine] + extra + fast + ['-accurate', '-0', disc, '-autoboot', '-commands', ';'.join(cmds)]
         t0 = time.time()
         with open(os.path.join(store, 'beebjit.log'), 'w') as log:
             subprocess.run(args, cwd=os.path.dirname(os.path.abspath(exe)), stdout=log, stderr=subprocess.STDOUT, timeout=a.timeout)
