@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""Boots a C64 port in VICE with no window, drives it from a small script, and compares screens with the last good run.
+
+    vice_check.py SCRIPT [--dir PORT_DIR] [--store DIR] [--save] [--keep]
+
+The 6502 simulator (common/sim6502.py) runs the code alone; this runs the whole machine: VIC-II, SID, CIAs, the 1541 with true drive
+emulation, the KERNAL.  It catches what the simulator can't see: a disk that doesn't load, a layout change that breaks the display, a
+raster split in the wrong place, a crash on a real CPU path.  It doesn't replace a run on real hardware.
+
+Everything happens at points the script names (a checkpoint hit, a number of frames after it), so a run is the same each time on the
+same VICE: screens are compared exactly, pixel by pixel (palette indices, so the palette and filters don't matter).
+
+The script (one command a line, '#' starts a comment; paths are in the port's folder):
+    model ntsc                    VICE's -model (before boot; default: VICE's own, PAL)
+    boot build/c64/game.d64       autostart a .d64 (true drive emulation) or a .prg (put straight into memory)
+    until LABEL [FILE.lbl] [N]    run until the CPU executes LABEL (a VICE label file from ld65 -Ln, or $hex), the N'th time (default 1)
+    frames N                      run until N more frames have started (50 a second PAL, 60 NTSC)
+    run N                         run N more instructions
+    press fire|up|down|left|right N   hold joystick 2 for N frames, then let go (fire+left for both)
+    shot NAME                     run on to the bottom border (so the whole screen is one frame), take the screen and compare it with
+                                  NAME from the last good run.  "shot NAME dots N": up to N changed dots (4 pixels or fewer each: a star moved a line)
+                                  still count as the same: a starfield whose phase moves when the code before it changes
+    peek ADDR [N]                 print N bytes (default 1) of C64 memory, for writing scripts
+
+VICE: x64sc (VICE 3.6 or later, for the binary monitor), X64SC in the environment or tools.cfg.  The ROMs come with VICE (or your own
+copies in ~/.local/share/vice); none are kept here.  With no display (a cloud build), x64sc is run under xvfb-run.
+The last good screens are kept in STORE/NAME.png (default: rad-tools build/check_ports/vice/PORT/; not committed: they are the game's
+pictures).  --save makes this run the last good one.  Exit status: 0 same or new, 1 different or failed.
+"""
+import argparse, os, shutil, socket, struct, subprocess, sys, tempfile, time
+
+RAD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+JOY = {'up': 1, 'down': 2, 'left': 4, 'right': 8, 'fire': 16}
+
+
+class Mon:
+    """VICE's binary monitor (docs: 'Binary monitor' in vice.texi).  Any command stops the machine; go() lets it run again."""
+    def __init__(self, port, proc, timeout=60):
+        t0 = time.time()
+        while True:
+            try:
+                self.s = socket.create_connection(('127.0.0.1', port), timeout=timeout); break
+            except OSError:
+                if proc.poll() is not None: raise RuntimeError('x64sc stopped before its monitor could be reached')
+                if time.time() - t0 > timeout: raise
+                time.sleep(0.05)
+        self.rid, self.events = 0, []
+
+    def _recv(self, n):
+        b = b''
+        while len(b) < n:
+            c = self.s.recv(n - len(b))
+            if not c: raise EOFError
+            b += c
+        return b
+
+    def read(self):
+        _, _, ln, typ, err, rid = struct.unpack('<BBIBBI', self._recv(12))
+        return typ, err, rid, self._recv(ln)
+
+    def cmd(self, typ, body=b''):
+        self.rid += 1
+        self.s.sendall(struct.pack('<BBIIB', 2, 2, len(body), self.rid, typ) + body)
+        while True:
+            t, err, rid, b = self.read()
+            if rid == self.rid:
+                if err: raise RuntimeError('monitor command %02x: error %02x' % (typ, err))
+                return b
+            self.events.append((t, b))
+
+    def next_event(self):
+        return self.events.pop(0) if self.events else (lambda r: (r[0], r[3]))(self.read())
+
+    def until(self, addr, times=1):
+        """run until the CPU executes addr (the times'th time from here)"""
+        for _ in range(times - 1): self.until(addr); self.run(1)
+        self.events.clear()
+        n = struct.unpack('<I', self.cmd(0x12, struct.pack('<HHBBBB', addr, addr, 1, 1, 4, 1))[:4])[0]
+        self.cmd(0xaa)
+        hit = False
+        while True:
+            t, b = self.next_event()
+            if t == 0x11 and struct.unpack('<I', b[:4])[0] == n and b[4]: hit = True
+            elif t == 0x62 and hit: return
+            elif t == 0x61: raise RuntimeError('the CPU jammed at $%04X' % struct.unpack('<H', b[:2])[0])
+
+    def run(self, n):
+        while n > 0:
+            k = min(n, 65535); n -= k
+            self.events.clear()
+            self.cmd(0x71, struct.pack('<BH', 0, k))
+            while self.next_event()[0] != 0x62: pass
+
+    def raster(self):
+        """the VIC-II's raster line (the monitor's LIN register)"""
+        b = self.cmd(0x31, b'\x00')
+        for i in range(struct.unpack('<H', b[:2])[0]):
+            _, rid, val = struct.unpack('<BBH', b[2 + i * 4:6 + i * 4])
+            if rid == 0x35: return val
+        raise RuntimeError("VICE's monitor gives no raster line")
+
+    def frames(self, n):
+        """run until the raster has started n new frames (steps of 2000 instructions: under one frame)"""
+        last = self.raster()
+        while n > 0:
+            self.run(2000)
+            r = self.raster()
+            if r < last: n -= 1
+            last = r
+
+    def to_line(self, first, end):
+        """run until the raster is in first..end-1 (steps of 40 instructions: a few lines at most)"""
+        while not first <= self.raster() < end: self.run(40)
+
+    def joy(self, port, value): self.cmd(0xa2, struct.pack('<HH', port, value))
+    def mem(self, start, n): return self.cmd(0x01, struct.pack('<BHHBH', 0, start, start + n - 1, 0, 0))[2:]
+
+    def autostart(self, path, run=True):
+        f = path.encode()
+        self.cmd(0xdd, struct.pack('<BHB', 1 if run else 0, 0, len(f)) + f)
+
+    def display(self, settle=True):
+        """(width, height, pixels as palette indices), cropped to the screen and 32 pixels of border round it.  settle: first run on
+        until the raster is below that, so every line shown is from the same frame"""
+        b = self.cmd(0x84, b'\x01\x00')
+        dh, yo, h = struct.unpack('<H', b[6:8])[0], struct.unpack('<H', b[10:12])[0], struct.unpack('<H', b[14:16])[0]
+        if settle:
+            self.to_line(min(yo + h + 32, dh - 8), dh)
+            b = self.cmd(0x84, b'\x01\x00')
+        hl = struct.unpack('<I', b[:4])[0]
+        dw, dh, xo, yo, w, h, _ = struct.unpack('<HHHHHHB', b[4:17])
+        o = 4 + hl if 8 + hl <= len(b) and struct.unpack('<I', b[4 + hl:8 + hl])[0] == len(b) - 8 - hl else hl
+        buf = b[o + 4:o + 4 + struct.unpack('<I', b[o:o + 4])[0]]
+        x0, y0 = max(0, xo - 32), max(0, yo - 32)
+        x1, y1 = min(dw, xo + w + 32), min(dh - 8, yo + h + 32)
+        return x1 - x0, y1 - y0, b''.join(buf[y * dw + x0:y * dw + x1] for y in range(y0, y1))
+
+    def palette(self):
+        b = self.cmd(0x91, b'\x01')
+        p, o = [], 2
+        for _ in range(struct.unpack('<H', b[:2])[0]):
+            p.append(tuple(b[o + 1:o + 4])); o += 1 + b[o]
+        return p
+
+    def quit(self):
+        try: self.cmd(0xbb)
+        except (EOFError, OSError): pass
+
+
+def labels(path):
+    out = {}
+    for line in open(path):
+        f = line.split()
+        if len(f) >= 3 and f[0] == 'al': out[f[2].lstrip('.')] = int(f[1], 16)
+    return out
+
+
+def address(word, lbl, folder):
+    if word.startswith('$'): return int(word[1:], 16)
+    if word.lower().startswith('0x'): return int(word, 16)
+    if not lbl: raise ValueError(f'{word}: a label needs its .lbl file (until LABEL FILE.lbl)')
+    a = labels(os.path.join(folder, lbl)).get(word)
+    if a is None: raise ValueError(f'{word}: not in {lbl}')
+    return a
+
+
+def blobs(diff, w):
+    """the changed pixels grouped into touching areas (8 directions): a list of pixel counts"""
+    left, out = set(diff), []
+    while left:
+        stack, n = [left.pop()], 0
+        while stack:
+            i = stack.pop(); n += 1
+            x, y = i % w, i // w
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    j = (y + dy) * w + x + dx
+                    if j in left and 0 <= x + dx < w: left.remove(j); stack.append(j)
+        out.append(n)
+    return out
+
+
+def save_png(path, w, h, pix, pal, mark=None):
+    from PIL import Image
+    im = Image.frombytes('P', (w, h), pix)
+    flat = [c for rgb in pal for c in rgb] + ([255, 0, 255] if mark else [])
+    im.putpalette(flat + [0] * (768 - len(flat)))
+    im.save(path)
+
+
+def load_png(path):
+    from PIL import Image
+    im = Image.open(path)
+    return im.size[0], im.size[1], im.tobytes(), im.getpalette()
+
+
+def x64sc_cmd(folder):
+    """X64SC from the environment, else the port's tools.cfg, else x64sc"""
+    x = os.environ.get('X64SC')
+    try:
+        for line in ([] if x else open(os.path.join(folder, 'tools.cfg'))):
+            k, _, v = line.split('#', 1)[0].partition('=')
+            if k.strip() == 'X64SC' and v.strip(): x = v.strip()
+    except OSError: pass
+    x = os.path.expanduser(x or 'x64sc')
+    if not os.environ.get('DISPLAY') and shutil.which('xvfb-run'): return ['xvfb-run', '-a', x]
+    return [x]
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0)); return s.getsockname()[1]
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('script')
+    ap.add_argument('--dir', default='.', help="the port's folder (paths in the script are in it; default: here)")
+    ap.add_argument('--store', help='where the last good screens are (default: rad-tools build/check_ports/vice/<port folder name>)')
+    ap.add_argument('--save', action='store_true', help='make this run the last good one')
+    ap.add_argument('--limit', type=float, default=600, help='stop after this many emulated seconds (default 600): a step that never happens')
+    ap.add_argument('--model', help="VICE's -model for this run (ntsc, pal ...), over the script's; the screens are kept apart (STORE-MODEL)")
+    ap.add_argument('--quiet', action='store_true', help='one line of result')
+    a = ap.parse_args()
+    folder = os.path.abspath(a.dir)
+    store = a.store or os.path.join(RAD, 'build', 'check_ports', 'vice', os.path.basename(folder))
+    if a.model: store += '-' + a.model
+    steps = []
+    for n, line in enumerate(open(a.script), 1):
+        f = line.split('#', 1)[0].split()
+        if f: steps.append((n, f))
+    model = a.model or next((f[1] for _, f in steps if f[0] == 'model'), None)
+    os.makedirs(store, exist_ok=True)
+    port, t0 = free_port(), time.time()
+    log = open(os.path.join(store, 'vice.log'), 'w')
+    pre = x64sc_cmd(folder)
+    args = pre + ['-default', '-silent', '-sounddev', 'dummy', '-warp', '+autostart-delay-random', '-drive8truedrive', '-controlport2device', '37',
+                          '-limitcycles', str(int(a.limit * 1_000_000)), '-binarymonitor', '-binarymonitoraddress', f'ip4://127.0.0.1:{port}']
+    if model: args[len(pre):len(pre)] = ['-model', model]
+    proc = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
+    results, bad, where = [], 0, None
+    say = (lambda s: None) if a.quiet else print
+    try:
+        m = Mon(port, proc)
+        m.cmd(0x81)
+        m.joy(1, 0x1f)                                   # port 2 is VICE's I/O simulation device: line levels, 1 = not pressed
+        pal = None
+        for n, f in steps:
+            where = f'line {n}: {" ".join(f)}'
+            op = f[0]
+            if op == 'model': continue
+            elif op == 'boot': m.autostart(os.path.join(folder, f[1]))
+            elif op == 'until':
+                times = int(f.pop()) if f[-1].isdigit() else 1
+                m.until(address(f[1], f[2] if len(f) > 2 else None, folder), times)
+            elif op == 'frames': m.frames(int(f[1]))
+            elif op == 'run': m.run(int(f[1]))
+            elif op == 'press':
+                m.joy(1, 0x1f & ~sum(JOY[d] for d in f[1].split('+'))); m.frames(int(f[2])); m.joy(1, 0x1f)
+            elif op == 'peek':
+                say(f'{f[1]}: ' + m.mem(address(f[1], None, folder), int(f[2]) if len(f) > 2 else 1).hex(' '))
+            elif op == 'shot':
+                dots = int(f[3]) if len(f) > 3 and f[2] == 'dots' else None
+                pal = pal or m.palette()
+                w, h, pix = m.display()
+                name = f[1]
+                new = os.path.join(store, name + '.new.png')
+                save_png(new, w, h, pix, pal)
+                good = os.path.join(store, name + '.png')
+                if not os.path.exists(good):
+                    os.replace(new, good); results.append((name, 'new')); continue
+                gw, gh, gpix, _ = load_png(good)
+                if (gw, gh) == (w, h) and gpix == pix:
+                    os.remove(new); results.append((name, 'same')); continue
+                bad += 1
+                if (gw, gh) != (w, h):
+                    results.append((name, f'DIFFERENT: {w}x{h}, was {gw}x{gh}'))
+                else:
+                    diff = [i for i in range(len(pix)) if pix[i] != gpix[i]]
+                    xs, ys = [i % w for i in diff], [i // w for i in diff]
+                    mark = bytearray(gpix)
+                    for i in diff: mark[i] = len(pal)
+                    save_png(os.path.join(store, name + '.diff.png'), w, h, bytes(mark), pal, mark=True)
+                    b = blobs(diff, w)
+                    if dots is not None and max(b) <= 4 and len(b) <= dots:
+                        bad -= 1; os.remove(new); results.append((name, f'same but {len(b)} dots (stars)')); continue
+                    big = sorted(b, reverse=True)
+                    results.append((name, f'DIFFERENT: {len(diff)} pixels in {len(b)} places (the largest {big[0]}), x {min(xs)}-{max(xs)} y {min(ys)}-{max(ys)}'))
+                if a.save: os.replace(new, good)
+            else: raise ValueError(f'{op}: not a command')
+        where = None
+    except EOFError:
+        bad += 1; results.append(('', f'FAILED at {where}: VICE stopped (the {a.limit:.0f} s limit: it never happened?)'))
+    except Exception as e:
+        bad += 1; results.append(('', f'FAILED at {where}: {e}'))
+    finally:
+        try: m.quit()
+        except Exception: pass
+        try: proc.wait(timeout=20)
+        except subprocess.TimeoutExpired: proc.kill()
+    secs = time.time() - t0
+    if a.quiet:
+        print(('; '.join(f'{n} {r}' if n else r for n, r in results if not r.startswith('same')) or f'{len(results)} screens the same') + f' ({secs:.0f} s)')
+    else:
+        for n, r in results: print(f'  {n:12} {r}' if n else '  ' + r)
+        print(f'  {secs:.1f} s; screens in {store}')
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

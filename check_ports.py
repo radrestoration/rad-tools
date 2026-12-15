@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds every port against this rad-tools and compares what it makes with the last good build, so a change here that alters a port shows up.
 
-    check_ports.py [PORT ...] [--ports DIR ...] [--quick] [--save] [--list]
+    check_ports.py [PORT ...] [--ports DIR ...] [--quick] [--save] [--list] [--vice]
 
 The ports are listed in ports.cfg (how each builds, which original files it needs).  Each is found as a git repository, by folder name or by its origin
 remote's name, up to two folders down in: every --ports DIR, else RAD_PORTS (environment, or RAD_PORTS= in rad-tools' tools.cfg; folders separated
@@ -17,6 +17,9 @@ tree is built as it is, uncommitted changes and all, and its build/ is made agai
   FAILED      make failed; the end of its log is shown (the whole log: build/check_ports/PORT.log here)
   skipped     the original files it needs are not there (ports.cfg: needs), or it was not found
 
+--vice: a port with a VICE script (ports.cfg: vice = c64/vice/PORT.vice) is then booted in VICE, with no window, and its screens are
+compared with the last good run's (c64/vice_check.py; needs x64sc 3.6 or later, and xvfb-run where there is no display).  A port whose
+files are DIFFERENT can still show the same screens: a layout change that the game doesn't show.
 --save saves every port that built as its last good build.  --quick leaves out the slow ones (Altered Beast).  --list shows where each port was found.
 The last good builds are kept in build/check_ports/ here (not committed).  Exit status: 1 when a port is DIFFERENT or FAILED."""
 import argparse, configparser, fnmatch, hashlib, json, os, re, shutil, subprocess, sys, time
@@ -130,6 +133,7 @@ def main():
     ap.add_argument('--quick', action='store_true', help='leave out the slow ports')
     ap.add_argument('--save', action='store_true', help='save each build that worked as its last good build')
     ap.add_argument('--list', action='store_true', help='show where each port was found, and build nothing')
+    ap.add_argument('--vice', action='store_true', help='boot the ports that have a VICE script (ports.cfg: vice) and compare their screens')
     a = ap.parse_args()
     ports = load_ports()
     for n in a.only:
@@ -140,7 +144,7 @@ def main():
     if a.list:
         for n in names: print(f'{n:{w}}  {found.get(n) or "not found"}')
         return 0
-    bad = 0
+    bad, built = 0, set()
     for n in names:
         port, folder = ports[n], found.get(n)
         head = f'{n:{w}}  '
@@ -159,6 +163,7 @@ def main():
             print(f'FAILED (make exit {rc}, {secs:.0f} s); the end of {log}:')
             for line in open(log, errors='replace').read().splitlines()[-8:]: print('    ' + line)
             continue
+        built.add(n)
         good_file = os.path.join(STORE, n + '.json')
         good = json.load(open(good_file))['files'] if os.path.exists(good_file) else None
         record = {'files': out, 'port_commit': subprocess.run(['git', '-C', folder, 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True).stdout.strip(),
@@ -181,6 +186,16 @@ def main():
         if a.save:
             json.dump(record, open(good_file, 'w'), indent=1, sort_keys=True)
             print(f'{"":{w}}  saved as the last good build')
+    if a.vice:
+        for n in names:
+            port, folder = ports[n], found[n] if n in built else None
+            if n not in built or not port.get('vice'): continue
+            for model in [None] + port.get('vice_models', '').split():
+                print(f'{n + (" " + model if model else ""):{w}}  VICE ...', end='', flush=True)
+                r = subprocess.run([sys.executable, os.path.join(RAD, 'c64', 'vice_check.py'), os.path.join(RAD, port['vice']), '--dir', folder, '--quiet']
+                                   + (['--model', model] if model else []) + (['--save'] if a.save else []), capture_output=True, text=True)
+                print('\r' + f'{n + (" " + model if model else ""):{w}}  VICE: ' + (r.stdout.strip() or r.stderr.strip().splitlines()[-1]))
+                if r.returncode: bad += 1
     return 1 if bad else 0
 
 
