@@ -1,9 +1,0 @@
-# Populous (BBC Master): the title, a key, the next screen (the game's map and land).  Before the loader's "press a key" fix (bbc/loader.s,
-# interrupts on in the call step) and real-speed keys in beebjit_check, the second screen was the title still waiting for the key.
-machine master
-boot build/POPULOUS.ssd
-at 45
-shot title
-key SPACE 0.3
-at 60
-shot pressed

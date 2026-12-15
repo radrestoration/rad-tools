@@ -17,11 +17,11 @@ tree is built as it is, uncommitted changes and all, and its build/ is made agai
   FAILED      make failed; the end of its log is shown (the whole log: build/check_ports/PORT.log here)
   skipped     the original files it needs are not there (ports.cfg: needs), or it was not found
 
---vice: a port with a VICE script (ports.cfg: vice = c64/vice/PORT.vice) is then booted in VICE, with no window, and its screens are
-compared with the last good run's (c64/vice_check.py; needs x64sc 3.6 or later, and xvfb-run where there is no display).  A port whose
+--vice: a port with a VICE script (checks/boot.vice in the port; ports.cfg: vice = another path in the port) is then booted in VICE, with
+no window, and its screens are compared with the last good run's (c64/vice_check.py; needs x64sc 3.6 or later, and xvfb-run where there is no display).  A port whose
 files are DIFFERENT can still show the same screens: a layout change that the game doesn't show.
---beebjit: the same for a BBC port with a beebjit script (ports.cfg: beebjit = bbc/beebjit/PORT.bbj; bbc/beebjit_check.py; needs a
-headless beebjit build, BEEBJIT= in the port's tools.cfg or the environment).
+--beebjit: the same for a BBC port with a beebjit script (checks/boot.bbj in the port, or ports.cfg: beebjit; bbc/beebjit_check.py; needs a
+headless beebjit build, BEEBJIT= in the port's tools.cfg or the environment).  The scripts are kept with each port; rad-tools has the checkers.
 --fetch: a port whose needs are not there and that has a fetch command (ports.cfg: fetch, e.g. cloning the original's public source into
 upstream/) runs it first, in its folder.  Files that are not public (disc images, a game's data) have no fetch and stay skipped.
 --save saves every port that built as its last good build.  --quick leaves out the slow ones (Altered Beast).  --list shows where each port was found.
@@ -200,15 +200,20 @@ def main():
         if a.save:
             json.dump(record, open(good_file, 'w'), indent=1, sort_keys=True)
             print(f'{"":{w}}  saved as the last good build')
-    runs = ([('VICE', 'vice', 'c64/vice_check.py')] if a.vice else []) + ([('beebjit', 'beebjit', 'bbc/beebjit_check.py')] if a.beebjit else [])
-    for label, key, tool in runs:
+    runs = (([('VICE', 'vice', 'c64/vice_check.py', 'checks/boot.vice')] if a.vice else [])
+            + ([('beebjit', 'beebjit', 'bbc/beebjit_check.py', 'checks/boot.bbj')] if a.beebjit else []))
+    for label, key, tool, default in runs:
         for n in names:
             port = ports[n]
-            if n not in built or not port.get(key): continue
+            if n not in built: continue
+            script = os.path.join(found[n], port.get(key) or default)    # kept in the port's own repository
+            if not os.path.isfile(script):
+                if port.get(key): bad += 1; print(f'{n:{w}}  {label}: FAILED: no {port[key]} in the port')
+                continue
             for model in [None] + port.get(key + '_models', '').split():
                 tag = f'{n + (" " + model if model else ""):{w}}  {label}'
                 print(tag + ' ...', end='', flush=True)
-                r = subprocess.run([sys.executable, os.path.join(RAD, tool), os.path.join(RAD, port[key]), '--dir', found[n], '--quiet']
+                r = subprocess.run([sys.executable, os.path.join(RAD, tool), script, '--dir', found[n], '--quiet']
                                    + (['--model', model] if model else []) + (['--save'] if a.save else []), capture_output=True, text=True)
                 print('\r' + tag + ': ' + (r.stdout.strip() or (r.stderr.strip().splitlines() or ['FAILED'])[-1]))
                 if r.returncode: bad += 1
