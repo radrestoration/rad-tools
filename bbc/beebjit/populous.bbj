@@ -1,0 +1,9 @@
+# Populous (BBC Master): the title, a key, the next screen.  Until the loader's "press a key" fix is in, the second screen is the title
+# still waiting for the key: then it shows DIFFERENT, check it and --save.
+machine master
+boot build/POPULOUS.ssd
+at 45
+shot title
+key SPACE 0.3
+at 60
+shot pressed
