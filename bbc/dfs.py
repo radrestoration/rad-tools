@@ -15,6 +15,9 @@ disk authoring):
     sector (8 bytes/entry, same ordering as sector 0's entries).
   - File data follows sequentially from sector 2.
 Standard 10-sectors-per-track layout (sector_size=256, 10 sectors/track).
+
+From a Makefile (a single-sided .ssd, files in the order given):
+    python3 dfs.py OUT.ssd [--title T] [--boot N] NAME=PATH@LOAD[@EXEC] ...     (LOAD, EXEC in hex; EXEC defaults to LOAD)
 """
 import sys
 
@@ -189,7 +192,26 @@ def lookup(fs, name, cur=0):
     return fs[(side, name.rstrip("\r"))]
 
 
-if __name__ == "__main__":
+def main(argv):
+    import argparse
+    ap = argparse.ArgumentParser(description='write a single-sided DFS .ssd from files: NAME=PATH@LOAD[@EXEC] (hex addresses)')
+    ap.add_argument('out'); ap.add_argument('files', nargs='+')
+    ap.add_argument('--title', default=''); ap.add_argument('--boot', type=int, default=0, help='*OPT 4 value (2 = *RUN !BOOT)')
+    a = ap.parse_args(argv)
+    files = []
+    for f in a.files:
+        name, rest = f.split('=', 1)
+        path, *addr = rest.split('@')
+        load = int(addr[0], 16) if addr else 0
+        files.append((name, load, int(addr[1], 16) if len(addr) > 1 else load, open(path, 'rb').read()))
+    open(a.out, 'wb').write(build_ssd(files, title=a.title, boot_option=a.boot))
+    used = sum((len(f[3]) + 255) // 256 for f in files) + 2
+    print(f'wrote {a.out}: {len(files)} files, {used} of 800 sectors')
+
+
+if __name__ == "__main__" and len(sys.argv) > 1:
+    main(sys.argv[1:])
+elif __name__ == "__main__":
     # Smoke test: build a tiny disk with one dummy file and verify the
     # catalogue bytes come back out the way read_catalogue (makedfs.py's
     # proven read path) expects.
