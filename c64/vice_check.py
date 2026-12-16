@@ -22,6 +22,8 @@ The script (one command a line, '#' starts a comment; paths are in the port's fo
                                   NAME from the last good run.  "shot NAME dots N": up to N changed dots (4 pixels or fewer each: a star moved a line)
                                   still count as the same: a starfield whose phase moves when the code before it changes
     peek ADDR [N]                 print N bytes (default 1) of C64 memory, for writing scripts
+    dpeek $ADDR [N]               the same in drive 8's memory (true drive emulation), for a fast loader's drive code
+    dregs                         drive 8's CPU registers
     store ADDR [END] [N]          run until the CPU writes to ADDR (..END), the N'th time; then regs shows the writer (PC is after it)
     regs                          print the CPU's registers (PC, A, X, Y, SP, flags), for finding where a port has stopped
     sidlog ADDR N FILE            save 25 bytes at ADDR (a port's copy of the SID registers) once a frame for N frames, into FILE in the
@@ -101,9 +103,9 @@ class Mon:
             self.cmd(0x71, struct.pack('<BH', 0, k))
             while self.next_event()[0] != 0x62: pass
 
-    def regs(self):
-        """the CPU's registers: {'PC': .., 'A': .., 'X': .., 'Y': .., 'SP': .., 'FL': ..}"""
-        b, out = self.cmd(0x31, b'\x00'), {}
+    def regs(self, space=0):
+        """the CPU's registers: {'PC': .., 'A': .., 'X': .., 'Y': .., 'SP': .., 'FL': ..} (space 1: drive 8's)"""
+        b, out = self.cmd(0x31, bytes([space])), {}
         names = {0: 'A', 1: 'X', 2: 'Y', 3: 'PC', 4: 'SP', 5: 'FL'}
         for i in range(struct.unpack('<H', b[:2])[0]):
             _, rid, val = struct.unpack('<BBH', b[2 + i * 4:6 + i * 4])
@@ -132,7 +134,7 @@ class Mon:
         while not first <= self.raster() < end: self.run(40)
 
     def joy(self, port, value): self.cmd(0xa2, struct.pack('<HH', port, value))
-    def mem(self, start, n): return self.cmd(0x01, struct.pack('<BHHBH', 0, start, start + n - 1, 0, 0))[2:]
+    def mem(self, start, n, space=0): return self.cmd(0x01, struct.pack('<BHHBH', 0, start, start + n - 1, space, 0))[2:]
 
     def poke(self, start, data): self.cmd(0x02, struct.pack('<BHHBH', 0, start, start + len(data) - 1, 0, 0) + bytes(data))
 
@@ -266,6 +268,10 @@ def main():
                 say(f'{f[3]}: {n} frames (make a WAV with c64/sidwav.py)')
             elif op == 'peek':
                 say(f'{f[1]}: ' + m.mem(address(f[1], None, folder), int(f[2]) if len(f) > 2 else 1).hex(' '))
+            elif op == 'dpeek':                                            # drive 8's memory (true drive emulation)
+                say(f'drive {f[1]}: ' + m.mem(int(f[1].lstrip('$'), 16), int(f[2]) if len(f) > 2 else 1, 1).hex(' '))
+            elif op == 'dregs':
+                say('drive  ' + '  '.join(f'{k} ${v:0{4 if k == "PC" else 2}X}' for k, v in m.regs(1).items()))
             elif op == 'regs':
                 say('  '.join(f'{k} ${v:0{4 if k == "PC" else 2}X}' for k, v in m.regs().items()) + f'   (stopped at ${getattr(m, "stopped_pc", 0):04X})')
             elif op == 'poke':
