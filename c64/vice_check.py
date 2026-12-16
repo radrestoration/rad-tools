@@ -11,7 +11,9 @@ Everything happens at points the script names (a checkpoint hit, a number of fra
 same VICE: screens are compared exactly, pixel by pixel (palette indices, so the palette and filters don't matter).
 
 The script (one command a line, '#' starts a comment; paths are in the port's folder):
-    model ntsc                    VICE's -model (before boot; default: VICE's own, PAL)
+    machine vic20 [MEM]           run xvic, a VIC-20 with MEM expansion (none, 3k, 8k, 16k, 24k, all; default 24k) and its one joystick
+                                  (first line; default: the C64).  Its screens are kept apart (STORE-vic20)
+    model ntsc                    VICE's -model (before boot; default: VICE's own, PAL); its screens are kept apart (STORE-ntsc)
     boot build/c64/game.d64       autostart a .d64 (true drive emulation) or a .prg (put straight into memory: -autostartprgmode 1,
                                   so a 60 KB PRG that also fills $E000-$FFFF under the KERNAL is in place at once)
     cart game.crt                 start with this cartridge in (before boot, or instead of it: the machine starts from the cartridge)
@@ -24,12 +26,15 @@ The script (one command a line, '#' starts a comment; paths are in the port's fo
     shot NAME                     run on to the bottom border (so the whole screen is one frame), take the screen and compare it with
                                   NAME from the last good run.  "shot NAME dots N": up to N changed dots (4 pixels or fewer each: a star moved a line)
                                   still count as the same: a starfield whose phase moves when the code before it changes
-    peek ADDR [N]                 print N bytes (default 1) of C64 memory, for writing scripts
+    hold DIR / release            hold the joystick until a later "release" (hold fire, then "until LABEL": catch code that runs during the press)
+    peek ADDR [FILE.lbl] [N]      print N bytes (default 1) of C64 memory, for writing scripts
+    poke ADDR [FILE.lbl] BYTE ... write bytes (hex, with or without $) into memory from ADDR: a test hook, e.g. a key the port's own scan ORs
+                                  in each frame, or a test started in a set place
     store ADDR [END] [N]          run until the CPU writes to ADDR (..END), the N'th time; then regs shows the writer (PC is after it)
     regs                          print the CPU's registers (PC, A, X, Y, SP, flags), for finding where a port has stopped
+    pc                            print the PC alone
     sidlog ADDR N FILE            save 25 bytes at ADDR (a port's copy of the SID registers) once a frame for N frames, into FILE in the
                                   store; c64/sidwav.py makes a WAV of it to listen to (VICE makes no sound in warp mode)
-    poke ADDR BYTE ...            write bytes (hex) into C64 memory: a test hook, e.g. a key the port's own scan ORs in each frame
 
 VICE: x64sc (VICE 3.6 or later, for the binary monitor), X64SC in the environment or tools.cfg.  The ROMs come with VICE (or your own
 copies in ~/.local/share/vice); none are kept here.  With no display (a cloud build), x64sc is run under xvfb-run.
@@ -136,9 +141,12 @@ class Mon:
 
     def type(self, text): self.cmd(0x72, bytes([len(text)]) + text.encode('ascii'))
     def joy(self, port, value): self.cmd(0xa2, struct.pack('<HH', port, value))
-    def mem(self, start, n): return self.cmd(0x01, struct.pack('<BHHBH', 0, start, start + n - 1, 0, 0))[2:]
-
     def poke(self, start, data): self.cmd(0x02, struct.pack('<BHHBH', 0, start, start + len(data) - 1, 0, 0) + bytes(data))
+    def pc(self):
+        b = self.cmd(0x31, b'\x00'); n = struct.unpack('<H', b[:2])[0]
+        regs = {b[2 + i * 4 + 1]: struct.unpack('<H', b[2 + i * 4 + 2:2 + i * 4 + 4])[0] for i in range(n)}
+        return regs.get(3)
+    def mem(self, start, n): return self.cmd(0x01, struct.pack('<BHHBH', 0, start, start + n - 1, 0, 0))[2:]
 
     def autostart(self, path, run=True):
         f = path.encode()
@@ -196,15 +204,15 @@ def address(word, lbl, folder):
 DEFAULT_LABELS = [None]
 
 
-def x64sc_cmd(folder):
-    """X64SC from the environment, else the port's tools.cfg, else x64sc"""
-    x = os.environ.get('X64SC')
+def x64sc_cmd(folder, name='X64SC'):
+    """X64SC (or XVIC) from the environment, else the port's tools.cfg, else x64sc (xvic)"""
+    x = os.environ.get(name)
     try:
         for line in ([] if x else open(os.path.join(folder, 'tools.cfg'))):
             k, _, v = line.split('#', 1)[0].partition('=')
-            if k.strip() == 'X64SC' and v.strip(): x = v.strip()
+            if k.strip() == name and v.strip(): x = v.strip()
     except OSError: pass
-    x = os.path.expanduser(x or 'x64sc')
+    x = os.path.expanduser(x or name.lower())
     if not os.environ.get('DISPLAY') and shutil.which('xvfb-run'): return ['xvfb-run', '-a', x]
     return [x]
 
@@ -226,17 +234,23 @@ def main():
     a = ap.parse_args()
     folder = os.path.abspath(a.dir)
     store = a.store or os.path.join(RAD, 'build', 'check_ports', 'vice', os.path.basename(folder))
-    if a.model: store += '-' + a.model
     steps = []
     for n, line in enumerate(open(a.script), 1):
         f = line.split('#', 1)[0].split()
         if f: steps.append((n, f))
     model = a.model or next((f[1] for _, f in steps if f[0] == 'model'), None)
+    if model: store += '-' + model                 # a model's screens are kept apart, from --model or the script's own line
+    mach = next((f[1:] for _, f in steps if f[0] == 'machine'), ['c64'])
+    vic = mach[0] == 'vic20'
+    if vic:
+        store += '-vic20'
+        if model in ('pal', 'ntsc'): model = 'vic20' + model
     os.makedirs(store, exist_ok=True)
     port, t0 = free_port(), time.time()
     log = open(os.path.join(store, 'vice.log'), 'w')
-    pre = x64sc_cmd(folder)
-    args = pre + ['-default', '-silent', '-sounddev', 'dummy', '-warp', '+autostart-delay-random', '-drive8truedrive', '-autostartprgmode', '1', '-controlport2device', '37',
+    pre = x64sc_cmd(folder, 'XVIC' if vic else 'X64SC')
+    args = pre + ['-default', '-silent', '-sounddev', 'dummy', '-warp', '+autostart-delay-random', '-drive8truedrive', '-autostartprgmode', '1',
+                  *(['-controlport1device', '37', '-memory', mach[1] if len(mach) > 1 else '24k'] if vic else ['-controlport2device', '37']),
                           '-limitcycles', str(int(a.limit * 1_000_000)), '-binarymonitor', '-binarymonitoraddress', f'ip4://127.0.0.1:{port}']
     if model: args[len(pre) + 1:len(pre) + 1] = ['-model', model]       # after -default, which would put the model back to PAL
     for _, f in steps:
@@ -247,12 +261,13 @@ def main():
     try:
         m = Mon(port, proc)
         m.cmd(0x81)
-        m.joy(1, 0x1f)                                   # port 2 is VICE's I/O simulation device: line levels, 1 = not pressed
+        jp = 0 if vic else 1                             # the VIC-20's one joystick port, the C64's port 2
+        m.joy(jp, 0x1f)                                   # port 2 is VICE's I/O simulation device: line levels, 1 = not pressed
         pal = None
         for n, f in steps:
             where = f'line {n}: {" ".join(f)}'
             op = f[0]
-            if op in ('model', 'cart'): continue
+            if op in ('model', 'machine', 'cart'): continue
             elif op == 'labels': DEFAULT_LABELS[0] = f[1]
             elif op == 'boot': m.autostart(os.path.join(folder, f[1]))
             elif op == 'until':
@@ -265,18 +280,24 @@ def main():
             elif op == 'type': m.type(' '.join(f[1:]))
             elif op == 'run': m.run(int(f[1]))
             elif op == 'press':
-                m.joy(1, 0x1f & ~sum(JOY[d] for d in f[1].split('+'))); m.frames(int(f[2])); m.joy(1, 0x1f)
+                m.joy(jp, 0x1f & ~sum(JOY[d] for d in f[1].split('+'))); m.frames(int(f[2])); m.joy(jp, 0x1f)
+            elif op == 'hold': m.joy(jp, 0x1f & ~sum(JOY[d] for d in f[1].split('+')))
+            elif op == 'release': m.joy(jp, 0x1f)
+            elif op == 'pc': say(f'PC: ${m.pc():04X}')
             elif op == 'sidlog':                                           # sidlog ADDR FRAMES FILE: 25 bytes (a SID register copy) a frame
                 a0, n = address(f[1], None, folder), int(f[2])
                 with open(os.path.join(store, f[3]), 'wb') as out:
                     for _ in range(n): m.frames(1); out.write(m.mem(a0, 25))
                 say(f'{f[3]}: {n} frames (make a WAV with c64/sidwav.py)')
             elif op == 'peek':
-                say(f'{f[1]}: ' + m.mem(address(f[1], None, folder), int(f[2]) if len(f) > 2 else 1).hex(' '))
+                lbl = f[2] if len(f) > 2 and f[2].endswith('.lbl') else None
+                n = f[3:] if lbl else f[2:]
+                say(f'{f[1]}: ' + m.mem(address(f[1], lbl, folder), int(n[0]) if n else 1).hex(' '))
             elif op == 'regs':
                 say('  '.join(f'{k} ${v:0{4 if k == "PC" else 2}X}' for k, v in m.regs().items()) + f'   (stopped at ${getattr(m, "stopped_pc", 0):04X})')
             elif op == 'poke':
-                m.poke(address(f[1], None, folder), [int(v.lstrip('$'), 16) for v in f[2:]])
+                lbl = f[2] if len(f) > 3 and f[2].endswith('.lbl') else None
+                m.poke(address(f[1], lbl, folder), [int(v.lstrip('$'), 16) for v in (f[3:] if lbl else f[2:])])
             elif op == 'shot':
                 dots = int(f[3]) if len(f) > 3 and f[2] == 'dots' else None
                 pal = pal or m.palette()
