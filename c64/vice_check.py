@@ -14,7 +14,7 @@ The script (one command a line, '#' starts a comment; paths are in the port's fo
     machine vic20 [MEM]           run xvic, a VIC-20 with MEM expansion (none, 3k, 8k, 16k, 24k, all; default 24k) and its one joystick
                                   (first line; default: the C64).  Its screens are kept apart (STORE-vic20)
     model ntsc                    VICE's -model (before boot; default: VICE's own, PAL); its screens are kept apart (STORE-ntsc)
-    boot build/c64/game.d64       autostart a .d64 (true drive emulation) or a .prg (put straight into memory)
+    boot build/c64/game.d64       autostart a .d64 (true drive emulation) or a .prg (put straight into memory: -autostartprgmode 1,
     cart game.crt                 start with this cartridge in (before boot, or instead of it: the machine starts from the cartridge)
     until LABEL [FILE.lbl] [N]    run until the CPU executes LABEL (a VICE label file from ld65 -Ln, or $hex), the N'th time (default 1)
     frames N                      run until N more frames have started (50 a second PAL, 60 NTSC)
@@ -224,7 +224,7 @@ def main():
     port, t0 = free_port(), time.time()
     log = open(os.path.join(store, 'vice.log'), 'w')
     pre = x64sc_cmd(folder, 'XVIC' if vic else 'X64SC')
-    args = pre + ['-default', '-silent', '-sounddev', 'dummy', '-warp', '+autostart-delay-random', '-drive8truedrive',
+    args = pre + ['-default', '-silent', '-sounddev', 'dummy', '-warp', '+autostart-delay-random', '-drive8truedrive', '-autostartprgmode', '1',
                   *(['-controlport1device', '37', '-memory', mach[1] if len(mach) > 1 else '24k'] if vic else ['-controlport2device', '37']),
                           '-limitcycles', str(int(a.limit * 1_000_000)), '-binarymonitor', '-binarymonitoraddress', f'ip4://127.0.0.1:{port}']
     if model: args[len(pre) + 1:len(pre) + 1] = ['-model', model]     # after -default, which would put the default model back
