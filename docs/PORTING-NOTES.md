@@ -3,6 +3,20 @@
 What the ports so far taught, for the next one.  Each point is something one of the ports hit; the port's own `NOTES.md` has the detail.  Starters for a new port are in
 `../templates/` (`bbc2c64`, `c642bbc`); the shared code is `common/` (both directions), `c64/` (BBC-to-C64 kit), `bbc/` and `c64-on-bbc/` (C64-to-BBC).
 
+## Rules for every port
+
+These are Peter's standing rules.  They hold for every port and every session, unless he says otherwise for a particular port.
+
+- **Do not keep the original source in the port repo by default.**  Link to where it lives (README "This work was based upon" / "For more on the original").  Keep it
+  alongside only when Peter asks for that port.  Do not maintain the original platform's build.
+- **Never rely on ROMs from another system.**  No BBC MOS font, BASIC or OS code in a C64 port, no C64 KERNAL or character ROM in a BBC port, at build time or on the disc.
+  The target machine's own ROM, used on that machine, is fine.  Fonts and other data are drawn for the port or taken from the game itself.
+- **The target platform is top and centre of the repo**, built by a plain Makefile like the other ports (`mk/port.mk`).  No custom Python build system; Python tools may be
+  called from Make rules.
+- **Git: push work branches freely; never push or merge to `main` or `master` without Peter's explicit yes.**  Where branches conflict, resolve the conflicts on a work branch
+  and give him the merge order one step at a time; he does the merges.
+- **Reworking internal logic to fit memory is fine** (Tutankhamen on an unexpanded VIC-20); say in the README what differs from the original.
+
 ## Both directions
 
 - **Find a reference and test against it before drawing anything.**  Every port that went well had an oracle: the original program running headless (Alien 3's translated
