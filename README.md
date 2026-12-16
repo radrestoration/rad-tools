@@ -6,7 +6,7 @@ Shared build tools for the Rad Restoration retro ports.
 
 | | |
 |---|---|
-| [`common/`](common/) | For both directions of a BBC <-> C64 port: `palette.py` (BBC 8 <-> C64 16 colour maps), `modes.py` (MODE <-> VIC-II helpers, pixel packing), `soundmap.py` (SN76489 <-> SID numbers and tables), `shot.py` + `c64shot.py` (screen -> PNG for both machines), `sim6502.py` (the CPU; PlatformCPU), `simbbc.py` (BBC Master model, OS stubs), `simc64.py` (C64 test machine: raster IRQ, CIA, KERNAL), `levelselect.py` (start at any level), `toolcfg.py` (tool names: environment, tools.cfg, PATH), `asm/` (6502 routines: the BBC MODE 2 text routine from Populous), `pds2ca65/` (PDS -> ca65 translator), `beebasm2ca65.py` (beebasm -> ca65 translator, for BBC-to-C64 ports). Tests: `tests/test_common.py`, `tests/test_beebasm2ca65.py`. |
+| [`common/`](common/) | For both directions of a BBC <-> C64 port: `palette.py` (BBC 8 <-> C64 16 colour maps), `modes.py` (MODE <-> VIC-II helpers, pixel packing), `soundmap.py` (SN76489 <-> SID numbers and tables), `shot.py` + `c64shot.py` (screen -> PNG for both machines), `sim6502.py` (the CPU; PlatformCPU), `simbbc.py` (BBC Master model, OS stubs), `simc64.py` (C64 test machine: raster IRQ, CIA, KERNAL), `levelselect.py` (start at any level), `toolcfg.py` (tool names: environment, tools.cfg, PATH), `asm/` (6502 routines: the BBC MODE 2 text routine from Populous), `pds2ca65/` (PDS -> ca65 translator), `beebasm2ca65.py` (beebasm -> ca65 translator, for BBC-to-C64 ports), `tass2ca65.py` (64tass -> ca65, for mwenge's C64 disassemblies). Tests: `tests/test_common.py`, `tests/test_beebasm2ca65.py`, `tests/test_tass2ca65.py`. |
 | [`c64/`](c64/) | The kit for BBC-to-C64 ports behind `target.py`: PAL/NTSC timing (`timing.s`, `timing.py`), a SID driver (`sid.s`, `sidtab.py`), `.d64` / PRG writers, the KERNAL loader. See its README. Tests: `tests/test_c64.py`. |
 | [`pack/`](pack/) | The compressors, one copy of each format a port's loader unpacks (LZSA2, two gamma-coded LZs, two byte-coded LZs; LZ4 stays in `bbc/`). See its README. Tests: `tests/test_pack.py`. |
 | [`bbc/`](bbc/) | For C64-to-BBC ports: disc builder and loader (`disc.py`, `loader.s`, `disctest.py`), OS-call code (`osload.inc`), DFS writer. |
@@ -35,6 +35,7 @@ Shared build tools for the Rad Restoration retro ports.
 | [`common/palette.py`](common/palette.py), [`common/modes.py`](common/modes.py) | BBC 8 <-> C64 16 colour maps; MODE <-> VIC-II helpers and pixel packing. |
 | [`common/shot.py`](common/shot.py), [`common/c64shot.py`](common/c64shot.py) | Screen memory -> PNG, BBC and C64. |
 | [`common/shotcmp.py`](common/shotcmp.py) | Compares an emulator's screen with the last good one (exactly, or allowing a number of moved star dots) and writes a diff picture; used by `vice_check.py` and `beebjit_check.py`. |
+| [`common/tass2ca65.py`](common/tass2ca65.py) | Translator from 64tass source (mwenge's Llamasoft disassemblies) to ca65, in the pds2ca65 unit layout, so `c64-on-bbc/translate` and `pds_link.py` take it. `--check` compares the linked image with 64tass's PRGs: Iridis Alpha's three parts come out byte for byte. |
 | [`common/beebasm2ca65.py`](common/beebasm2ca65.py) | Translator from beebasm source to ca65 (Galaforce 2's and CrazeeRider's, merged). Both games' whole BBC builds, translated, assemble to the same bytes as beebasm's. |
 | [`common/levelselect.py`](common/levelselect.py) | Start a game at any level. |
 | [`common/asm/bbc_mode2_text.s`](common/asm/bbc_mode2_text.s) | ca65: text on a BBC MODE 2 shadow screen in the port's own font, no OS text (from the Populous port). |
@@ -119,6 +120,7 @@ tests/test_sim6502.py                     the simulator, PlatformCPU, and the po
 c64-on-bbc/tests/test_c64_on_bbc.py       c64-on-bbc/ (needs ca65 / ld65)
 common/pds2ca65/tests/test_pds2ca65.py    the translator
 tests/test_beebasm2ca65.py                the beebasm -> ca65 translator (bytes checked against beebasm's when ca65 is installed)
+tests/test_tass2ca65.py                   the 64tass -> ca65 translator (bytes checked when ca65 is installed)
 ```
 
 ## Licence
