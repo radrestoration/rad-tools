@@ -11,7 +11,8 @@ Files are laid out the way the 1541's DOS (and so c1541) lays them out: a file s
 block is 10 sectors on (wrapping one short of the track's length, then the next free one), a full track moves it a track further from the directory.  So
 the image is byte for byte what `c1541 -format "name,id" d64 OUT -write FILE name ...` writes (tests/test_c64.py compares them when c1541 is installed).
 
-    d64.py OUT "name,id" FILE NAME [FILE NAME ...]     the same disk from the command line (names in ASCII, turned into PETSCII as c1541 does)"""
+    d64.py [--interleave N] OUT "name,id" FILE NAME [FILE NAME ...]
+                                                        the same disk from the command line (names in ASCII, turned into PETSCII as c1541 does)"""
 SECTORS = [21] * 17 + [19] * 7 + [18] * 6 + [17] * 5            # tracks 1-35
 OFFSET = [0]
 for n in SECTORS: OFFSET.append(OFFSET[-1] + n)
@@ -23,8 +24,10 @@ def _ofs(t, s): return (OFFSET[t - 1] + s) * 256
 
 
 class D64:
-    def __init__(self, name='DISK', disk_id='00'):
-        self.name, self.id = name, disk_id; self.files = []
+    def __init__(self, name='DISK', disk_id='00', interleave=10):
+        """interleave: the sectors from one block of a file to the next (the 1541's DOS: 10).  A fast loader that takes longer than
+        that to send a block misses the next one and waits a whole turn of the disk: give it a wider interleave."""
+        self.name, self.id, self.interleave = name, disk_id, interleave; self.files = []
     def add_prg(self, name, data, ftype=0x82): self.files.append((name, bytes(data), ftype))
 
     def image(self):
@@ -40,7 +43,7 @@ class D64:
                 for t in (DIR_TRACK - d, DIR_TRACK + d):
                     if 1 <= t <= 35 and free(t): return t, first_free(t, 0)
             raise ValueError('the disk is full')
-        def next_block(t, s):                                           # the 1541's interleave of 10, on this track or the next one out
+        def next_block(t, s):                                           # the interleave (the 1541's 10), on this track or the next one out
             down = t < DIR_TRACK
             for _ in range(70):
                 if free(t): break
@@ -49,7 +52,7 @@ class D64:
                 if t < 1: t, down = DIR_TRACK + 1, False
                 if t > 35: t, down = DIR_TRACK - 1, True
             else: raise ValueError('the disk is full')
-            n = SECTORS[t - 1]; s += 10
+            n = SECTORS[t - 1]; s += self.interleave
             if s >= n:
                 s -= n
                 if s: s -= 1
@@ -111,10 +114,12 @@ def petscii(name):
 
 
 def main(argv):
+    interleave = 10
+    if argv[:1] == ['--interleave']: interleave, argv = int(argv[1]), argv[2:]
     if len(argv) < 2 or len(argv) % 2:
-        raise SystemExit('usage: d64.py OUT "name,id" FILE NAME [FILE NAME ...]')
+        raise SystemExit('usage: d64.py [--interleave N] OUT "name,id" FILE NAME [FILE NAME ...]')
     name, _, disk_id = argv[1].partition(',')
-    d = D64(petscii(name), petscii(disk_id))
+    d = D64(petscii(name), petscii(disk_id), interleave)
     for f, n in zip(argv[2::2], argv[3::2]):
         d.add_prg(petscii(n), open(f, 'rb').read())
     open(argv[0], 'wb').write(d.image())

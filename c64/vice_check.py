@@ -30,6 +30,8 @@ The script (one command a line, '#' starts a comment; paths are in the port's fo
     peek ADDR [FILE.lbl] [N]      print N bytes (default 1) of C64 memory, for writing scripts
     poke ADDR [FILE.lbl] BYTE ... write bytes (hex, with or without $) into memory from ADDR: a test hook, e.g. a key the port's own scan ORs
                                   in each frame, or a test started in a set place
+    dpeek $ADDR [N]               the same in drive 8's memory (true drive emulation), for a fast loader's drive code
+    dregs                         drive 8's CPU registers
     store ADDR [END] [N]          run until the CPU writes to ADDR (..END), the N'th time; then regs shows the writer (PC is after it)
     regs                          print the CPU's registers (PC, A, X, Y, SP, flags), for finding where a port has stopped
     pc                            print the PC alone
@@ -109,9 +111,9 @@ class Mon:
             self.cmd(0x71, struct.pack('<BH', 0, k))
             while self.next_event()[0] != 0x62: pass
 
-    def regs(self):
-        """the CPU's registers: {'PC': .., 'A': .., 'X': .., 'Y': .., 'SP': .., 'FL': ..}"""
-        b, out = self.cmd(0x31, b'\x00'), {}
+    def regs(self, space=0):
+        """the CPU's registers: {'PC': .., 'A': .., 'X': .., 'Y': .., 'SP': .., 'FL': ..} (space 1: drive 8's)"""
+        b, out = self.cmd(0x31, bytes([space])), {}
         names = {0: 'A', 1: 'X', 2: 'Y', 3: 'PC', 4: 'SP', 5: 'FL'}
         for i in range(struct.unpack('<H', b[:2])[0]):
             _, rid, val = struct.unpack('<BBH', b[2 + i * 4:6 + i * 4])
@@ -146,7 +148,7 @@ class Mon:
         b = self.cmd(0x31, b'\x00'); n = struct.unpack('<H', b[:2])[0]
         regs = {b[2 + i * 4 + 1]: struct.unpack('<H', b[2 + i * 4 + 2:2 + i * 4 + 4])[0] for i in range(n)}
         return regs.get(3)
-    def mem(self, start, n): return self.cmd(0x01, struct.pack('<BHHBH', 0, start, start + n - 1, 0, 0))[2:]
+    def mem(self, start, n, space=0): return self.cmd(0x01, struct.pack('<BHHBH', 0, start, start + n - 1, space, 0))[2:]
 
     def autostart(self, path, run=True):
         f = path.encode()
@@ -293,6 +295,10 @@ def main():
                 lbl = f[2] if len(f) > 2 and f[2].endswith('.lbl') else None
                 n = f[3:] if lbl else f[2:]
                 say(f'{f[1]}: ' + m.mem(address(f[1], lbl, folder), int(n[0]) if n else 1).hex(' '))
+            elif op == 'dpeek':                                            # drive 8's memory (true drive emulation)
+                say(f'drive {f[1]}: ' + m.mem(int(f[1].lstrip('$'), 16), int(f[2]) if len(f) > 2 else 1, 1).hex(' '))
+            elif op == 'dregs':
+                say('drive  ' + '  '.join(f'{k} ${v:0{4 if k == "PC" else 2}X}' for k, v in m.regs(1).items()))
             elif op == 'regs':
                 say('  '.join(f'{k} ${v:0{4 if k == "PC" else 2}X}' for k, v in m.regs().items()) + f'   (stopped at ${getattr(m, "stopped_pc", 0):04X})')
             elif op == 'poke':
