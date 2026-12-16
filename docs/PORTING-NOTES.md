@@ -14,7 +14,8 @@ These are Peter's standing rules.  They hold for every port and every session, u
 - **The target platform is top and centre of the repo**, built by a plain Makefile like the other ports (`mk/port.mk`).  No custom Python build system; Python tools may be
   called from Make rules.
 - **Git: push work branches freely; never push or merge to `main` or `master` without Peter's explicit yes.**  Where branches conflict, resolve the conflicts on a work branch
-  and give him the merge order one step at a time; he does the merges.
+  and give him the merge order one step at a time; he does the merges.  A session may delete work branches it made once
+  they are merged, without asking.
 - **Reworking internal logic to fit memory is fine** (Tutankhamen on an unexpanded VIC-20); say in the README what differs from the original.
 
 ## Both directions
