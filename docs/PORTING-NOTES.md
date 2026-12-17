@@ -198,6 +198,22 @@ Imogen took RUN-to-first-room from 64 s to 27 s.  None of this is in the kit yet
 - **Sound.**  SID registers to SN writes once a tick (`c64-on-bbc/hal/sid2sn.s`), with an envelope model; tone periods and attenuation from `common/soundmap.py`.
 - **Graphics mode.**  Choose the mode from what the original draws; the ports so far used MODE 2 (8 colours, 20 KB of shadow RAM) where the colour range mattered, at the price of the RAM.  Pixel packing and the
   palette maps are `common/modes.py` and `common/palette.py`.
+- **Decide how to draw before anything else.**  Redrawing the C64 screen in software (characters, colour RAM, multiplexed sprites into MODE 2) suits screens that change
+  little.  Iridis Alpha, a scroller with 13 sprites, stopped at about 3 pictures a second on a 2 MHz Master after a week of tuning: a full 1000-cell redraw took about
+  340 ms, and the port was retired.  Time a full redraw in the first days; if it is far over a 20 ms field, plan native drawing from the start (CRTC regions with their
+  own start addresses for the strips that scroll, shapes converted when a level loads, erase and redraw by region).  `docs/C64-ON-BBC-NATIVE-DRAWING.md` is the worked plan.
+- **C64 addresses that are the MOS on the BBC.**  Data the game reads in `$C000-$FFFF` that the port did not move reads the MOS ROM: no crash, only garbage on screen
+  (Iridis Alpha's bonus-phase landscape and sprites at C64 `$E000`).  Grep every absolute read and copy loop in that range, and serve the data from a sideways bank
+  through a small HAZEL routine that copies or swaps a page with main RAM.
+- **Zero page in the phases a test never reaches.**  Iridis Alpha's bonus phase used `$77-$79`, which the renderer owned; pictures stopped finishing there and nothing else
+  broke.  Map zero page from the whole source, not from a run, and assert in the build that the game's and the runtime's ranges don't overlap.
+- **Sprites moved twice in one interrupt.**  A handler can show sprites and then move them for lower lines before it returns (Iridis Alpha's licker ships at line `$B8`).
+  One VIC snapshot per handler misses the first set; give the game a call that takes a snapshot mid-handler.
+- **Reaching a rare phase for a check.**  Set the game's own flag (Iridis Alpha: `bonusPhaseEarned`) at a breakpoint in its main loop, and make the same poke in VICE on the
+  original for the screens to compare against.  Build the original from its disassembly: a cracked PRG dropped to READY after the bonus phase.  In beebjit, poke at a
+  breakpoint in game code: a `writem` while the renderer has shadow RAM paged in lands in the screen.
+- **Measuring speed in beebjit.**  Its cycle counts are 2 MHz cycles (100 million is 50 s, not 10; a field is 40000): check any rate against that before reporting it.
+  `bbc/beebjit_prof.py` samples the PC and sideways bank and counts by label, which shows where the time goes better than timing one routine.
 - **Tests without an emulator.**  Model the Master (`common/simbbc.py`: banks, shadow RAM, 6845 at row granularity, VIA timer interrupts), draw every picture with an independent
   renderer and compare; the model is what catches writes into the OS's memory and into a picture on show.
 - **C64 I/O as plain RAM in HAZEL.**  On a Master, `$D000-$DDFF` of HAZEL can hold the VIC, SID and CIA registers and colour RAM untranslated; the game's own reads and
@@ -218,13 +234,13 @@ Imogen took RUN-to-first-room from 64 s to 27 s.  None of this is in the kit yet
 - **No NMI.**  Code that waits for a CIA NMI (`cli / jmp *`) waits for ever on the BBC: jump to the NMI's target.
 - **Sound with the SID as plain RAM.**  Include `hal/sidsn.s` with `SIDSH` = the RAM SID and `SIDSN_NO_GOFF = 1`, generate `build/sidsn.inc` from `c64-on-bbc/sidsn.py`
   `write_tables` in a Makefile rule, and call `MUS_CONVERT` once a field after the game's IRQ work; about 1600 cycles a field, state in spare sideways RAM via `SIDSN_STATE_SEG`.
-- **Text in MODE 2.**  Halving a C64 hires font to 4-pixel cells is hard to read; a small table of hand-drawn 3-pixel glyphs keyed by character code (Iridis `tools/narrowfont.py`)
-  costs nothing per frame.  Packed C64 labels (6 letters in 4 cells) need shortening.
+- **Text in MODE 2.**  Halving a C64 hires font to 4-pixel cells is hard to read; a small table of hand-drawn 3-pixel glyphs keyed by character code
+  (`c64-on-bbc/fonts/narrow3.inc`, from Iridis Alpha) costs nothing per frame.  Packed C64 labels (6 letters in 4 cells) need shortening.
 - **64tass sources** (mwenge's Llamasoft disassemblies): `common/tass2ca65.py` turns them into the pds2ca65 unit layout; `--check` compares with 64tass's PRGs.
 - **Repo shape for a c64-on-bbc port.**  Translate the original once, commit the result as `src/game/*.s`, and edit it there with `BBC:` comments, not counted Python patches.
   Link the C64 program into one 64 KB picture (an ld65 MEMORY area `$0000-$FFFF` with `fill = yes`, segments with `start =` in address order), cut the disc files with
-  `dd bs=256 skip= count=`, and assemble `bbc/loader.s` with a committed `loaderparams.inc` and `bootscript.inc` (Iridis Alpha).  Writing the `.ssd` from Make needs a
-  `bbc/dfs.py` command line (Open items).
+  `dd bs=256 skip= count=`, assemble `bbc/loader.s` with a committed `loaderparams.inc` and `bootscript.inc`, and write the `.ssd` with
+  `bbc/dfs.py OUT.ssd --title T --boot 2 NAME=PATH@LOAD[@EXEC] ...` (Iridis Alpha).
 
 ## Open items
 
@@ -233,7 +249,6 @@ Imogen took RUN-to-first-room from 64 s to 27 s.  None of this is in the kit yet
 - The `c642bbc` template should take the shape in "Repo shape for a c64-on-bbc port": a plain Makefile with no `tools/make_disc.py`, `build_logic.py` or stand-ins, and no `upstream/`.
 - The `bbc2c64` template should follow Stryker's Run's Makefile: the whole build in ca65 / ld65 and `$(RAD_D64)`, data a script made once committed as `.inc` in `src/`, no
   `tools/make_d64.py`, stand-ins or simulator smoke test, `make test` running the VICE checks, and no `bbc/` folder for the original.  It should also zero BSS at start.
-- A command line for `bbc/dfs.py` (`dfs.py OUT.ssd --title T --boot 2 NAME=PATH@LOAD ...`), so a Makefile can write an `.ssd`.  Written for Iridis Alpha, not merged.
 - Two BBC SOUND / ENVELOPE drivers on the SID exist (Imogen `sound.asm`, beebasm, OSWORD 7/8 entry, a SID shadow at a fixed address; Tutankhamen `snd.s`, ca65): merge them
   into one rad-tools driver before a third port writes another.
 - A template layout for multi-machine ports (one game file, a small interface per machine), from Tutankhamen.
