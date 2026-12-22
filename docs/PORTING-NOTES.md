@@ -138,7 +138,10 @@ These are Peter's standing rules.  They hold for every port and every session, u
   replacing numbered lines gives a test disc of the original that starts in any room, for side-by-side screens with the port (Tutankhamen).  `bbcmicro.co.uk` turns away
   curl and plain fetches; read a game's page and hex dump in a browser.
 - **POINT-based games.**  Keep a scene buffer of BBC logical colours (a nibble a pixel) and draw the C64 screen from it; the game's POINT logic then ports line for line
-  (Tutankhamen).  Its `snd.s` (BBC SOUND / ENVELOPE queues on the SID) fits other BASIC type-ins.
+  (Tutankhamen).
+- **The game's SOUND and ENVELOPE as they are.**  `c64/bbcsnd.s` queues BBC SOUND calls on the SID and steps the listing's envelopes; a port copies its
+  ENVELOPE lines into `BBC_ENVELOPE` lines and keeps its SOUND calls (Tutankhamen, Block Blitz).  The VIC-20 sides stay per game: one volume for three voices
+  and no room on the unexpanded machine for a general driver, so each plays just the game's few sounds (see VIC-20 below).
 - **BBC BASIC quirks to copy.**  `LEFT$` with a negative count gives the whole string (a six-digit score prints with "00000" in front); a missing array match ends the original
   with an error, so guard it and say so in the notes.
 
@@ -249,7 +252,8 @@ Imogen took RUN-to-first-room from 64 s to 27 s.  None of this is in the kit yet
 - The `c642bbc` template should take the shape in "Repo shape for a c64-on-bbc port": a plain Makefile with no `tools/make_disc.py`, `build_logic.py` or stand-ins, and no `upstream/`.
 - The `bbc2c64` template should follow Stryker's Run's Makefile: the whole build in ca65 / ld65 and `$(RAD_D64)`, data a script made once committed as `.inc` in `src/`, no
   `tools/make_d64.py`, stand-ins or simulator smoke test, `make test` running the VICE checks, and no `bbc/` folder for the original.  It should also zero BSS at start.
-- Two BBC SOUND / ENVELOPE drivers on the SID exist (Imogen `sound.asm`, beebasm, OSWORD 7/8 entry, a SID shadow at a fixed address; Tutankhamen `snd.s`, ca65): merge them
-  into one rad-tools driver before a third port writes another.
+- BBC SOUND / ENVELOPE on the SID: `c64/bbcsnd.s` (ca65) serves Tutankhamen and Block Blitz.  Imogen's `src/c64/sound.asm` is a second, different driver (beebasm,
+  OSWORD 7/8 entry, four channels, envelopes set at run time, the SID's attack timed from the BBC's, a SID shadow for `sidlog`).  Bringing those into `bbcsnd.s` would
+  change how both type-ins sound, so it waits for a port that needs them; a beebasm port can't `.include` the ca65 file as it is.
 - A template layout for multi-machine ports (one game file, a small interface per machine), from Tutankhamen.
 - The site-entry procedure (see `RELEASE-CHECKLIST.md`, section 4).

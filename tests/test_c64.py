@@ -5,7 +5,7 @@ import os, shutil, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); RAD = os.path.dirname(HERE)
 for d in ('common', 'c64'): sys.path.insert(0, f'{RAD}/{d}')
 import simc64, soundmap as S
-import target as T, timing as TM, sidtab, d64, prg
+import target as T, timing as TM, sidtab, d64, prg, bbcsnd
 def _cc65_bin():
     import shutil
     home = os.environ.get('CC65_HOME')
@@ -24,7 +24,7 @@ def build(files, extra_src='', org=0x0801):
         if extra_src: open(f'{d}/x.s', 'w').write(extra_src); srcs.append((f'{d}/x.s', 'x.s'))
         for path, name in srcs:
             o = f'{d}/{os.path.basename(name)}.o'; subprocess.run([f'{CC}/ca65', '-g', '-I', f'{RAD}/c64', '-o', o, path], check=True, capture_output=True, text=True); objs.append(o)
-        open(f'{d}/t.cfg', 'w').write('MEMORY { M: start = $%04X, size = $B000, file = "%%O"; ZP: start = $F0, size = $10, type = rw; }\nSEGMENTS { CODE: load = M, type = ro; ZEROPAGE: load = ZP, type = bss; BSS: load = M, type = bss; }\n' % org)
+        open(f'{d}/t.cfg', 'w').write('MEMORY { M: start = $%04X, size = $B000, file = "%%O"; ZP: start = $F0, size = $10, type = rw; }\nSEGMENTS { CODE: load = M, type = ro; RODATA: load = M, type = ro; ZEROPAGE: load = ZP, type = bss; BSS: load = M, type = bss; }\n' % org)
         subprocess.run([f'{CC}/ld65', '-C', f'{d}/t.cfg', '--dbgfile', f'{d}/t.dbg', '-o', f'{d}/t.bin'] + objs, check=True, capture_output=True, text=True)
         sym = {}
         for l in open(f'{d}/t.dbg'):
@@ -89,6 +89,45 @@ def test_sid():
     print('  SID driver: note frequencies (PAL and NTSC tables), gate on / off, rests, instrument changes, loop, end, silence')
 
 
+def test_bbcsnd():
+    """c64/bbcsnd.s, the BBC's SOUND and ENVELOPE on the SID (Tutankhamen, Block Blitz): the pitch tables, BBC_ENVELOPE, notes and an envelope"""
+    assert open(f'{RAD}/c64/bbcsnd_pitch.inc').read() == bbcsnd.pitch_inc(), 'c64/bbcsnd_pitch.inc is not c64/bbcsnd.py\'s output: run python3 c64/bbcsnd.py > c64/bbcsnd_pitch.inc'
+    src = ('.segment "CODE"\nis_ntsc: .byte 0\n.include "bbcsnd.s"\n.segment "RODATA"\nsnd_envtab:\n'
+           '        BBC_ENVELOPE 1,1,0,0,0,0,0,0,90,-1,-2,-3,97,97\n        BBC_ENVELOPE 2,133,8,4,8,3,1,1,126,0,0,-10,126,0\n'
+           '.include "bbcsnd_pitch.inc"\n')
+    code, sym = build([], src)
+    org = 0x0801; env = code[sym['snd_envtab'] - org:sym['snd_envtab'] - org + 32]
+    assert env == bytes([1, 0, 0, 0, 0, 0, 0, 90, 255, 254, 253, 97, 97, 0, 0, 0, 133, 8, 4, 8, 3, 1, 1, 126, 0, 0, 246, 126, 0, 1, 0, 0]), env.hex(' ')
+    assert 'snd_flush' not in sym and 'snd_flush1' not in sym, 'the flush entries are left out unless the port refers to them'
+    code2, sym2 = build([], '.segment "CODE"\n        jsr snd_flush1\n        jsr snd_flush\n' + src)
+    assert 'snd_flush' in sym2 and 'snd_flush1' in sym2
+    for std, clock in (('pal', S.CLOCK_PAL), ('ntsc', S.CLOCK_NTSC)):
+        m = simc64.C64(std); m.m[org:org + len(code)] = code; m.sym = sym
+        m.set('is_ntsc', 0x80 if std == 'ntsc' else 0)
+        m.call('snd_init')
+        def sound(ch, amp, pitch, dur):
+            for n, v in (('snd_ch', ch), ('snd_amp', amp & 255), ('snd_pitch', pitch), ('snd_dur', dur)): m.set(n, v)
+            m.call('snd_sound')
+        def cs(n):
+            out = []
+            for _ in range(n): m.sid.clear(); m.call('snd_cs'); out.append({r: v for _, r, v in m.sid})
+            return out
+        sound(1, -15, 53, 2)                                    # SOUND 1,-15,53,2: middle C, full volume, a tenth of a second
+        log = cs(12)
+        want = bbcsnd.regs(clock)[53]
+        assert log[0][0] | log[0][1] << 8 == want and log[0][4] == 0x41 and log[0][6] == 0xF0, (std, log[0])
+        assert abs(S.sid_hz(want, clock) - 261.63) < 0.1
+        gate = [w[4] for w in log if 4 in w]; assert gate == [0x41, 0x40], gate        # gated for 10 centiseconds, then off
+        assert [i for i, w in enumerate(log) if 4 in w] == [0, 10]
+        sound(2, 2, 100, 20)                                    # SOUND 2,2,100,20 with ENVELOPE 2: the pitch climbs 8 every 5 cs
+        log = cs(12)
+        f = [w[7] | w[8] << 8 for w in log if 7 in w]
+        r = bbcsnd.regs(clock)
+        assert f[:3] == [r[100], r[108], r[116]], (std, [hex(x) for x in f[:3]])
+        assert any(w.get(13) == 0xF0 for w in log), 'the attack reaches the top level (126 / 8 = 15)'
+    print('  bbcsnd.s: pitch tables (PAL, NTSC) from bbcsnd.py, BBC_ENVELOPE bytes, a fixed note\'s frequency and length, an envelope\'s pitch steps; flush entries only when used')
+
+
 def test_d64_prg():
     s, start = prg.with_basic_stub(b'\xea\x60')
     assert s[:2] == b'\x01\x08' and s[2:4] == (0x080B).to_bytes(2, 'little') and b'\x9e2061' in s and start == 0x080D, (s.hex(), start)
@@ -134,5 +173,5 @@ def test_kload():
 
 
 if __name__ == '__main__':
-    for t in (test_target_timing_numbers, test_timing_s, test_sid, test_d64_prg, test_kload): t()
+    for t in (test_target_timing_numbers, test_timing_s, test_sid, test_bbcsnd, test_d64_prg, test_kload): t()
     print('OK')
