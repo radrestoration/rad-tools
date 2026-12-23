@@ -5,12 +5,13 @@
 ;   2  START    the end: page START_BANK in (if any) and jump to START
 ;   3  SHADOW   copy the picture just loaded at $3000-$7FFF into the shadow screen RAM (the Master's ACCCON X)
 ;   4  CALL     addr(2) bank(1): page the bank in, JSR addr, page the old bank back (the loader's own pointer is kept)
+;   5  VDU      n(1), then n bytes to OSWRCH (a palette, a window, text ...)
 ; bbc/disc.py (Disc.loader) writes the step list and the parameters below as `loaderparams.inc` and the linker config, assembles
 ; this file and puts the result on the disc.  From the Altered Beast loader (steps 0-2, LZ4) and Populous's (3, 4).
 ;
 ; loaderparams.inc defines:  ORG (where it runs), START, START_BANK (0 = none), BUF (a page used by SHADOW), ZP (a block of 15 bytes of
 ; zero page), and the options CHECK (refuse a machine that is not a Master), MODE (a VDU mode to select, 0 = none), CURSOR_OFF,
-; HAVE_HELLO, LOSTFLAG (an address that gets a 0, 0 = none), HAVE_UNPACK, HAVE_SHADOW, HAVE_CALL, and the macro LOADER_TEXTS (the strings).
+; HAVE_HELLO, LOSTFLAG (an address that gets a 0, 0 = none), HAVE_UNPACK, HAVE_SHADOW, HAVE_CALL, HAVE_VDU, and the macro LOADER_TEXTS (the strings).
 .setcpu "6502"
 .include "loaderparams.inc"
 OSBYTE    = $FFF4
@@ -92,6 +93,12 @@ step:   ldy #0
 .if HAVE_CALL
         cmp #4
         beq do_call
+.endif
+.if HAVE_VDU
+        cmp #5
+        bne :+
+        jmp do_vdu              ; (a jump: the steps' code can be out of a branch's reach)
+:
 .endif
 .if START_BANK
         lda #START_BANK         ; 2 = done: page the game's bank in (the OS copy of the ROM latch is $F4) and start
@@ -176,6 +183,22 @@ do_call:
         lda #4
         jmp adv
 callit: jmp (CALLV)
+.endif
+
+.if HAVE_VDU
+do_vdu: iny                     ; Y = 1: the count
+        lda (PTR),y
+        sta LEN
+:       iny
+        lda (PTR),y
+        sty TOK
+        jsr OSWRCH
+        ldy TOK
+        dec LEN
+        bne :-
+        iny
+        tya
+        jmp adv
 .endif
 
 .if HAVE_SHADOW

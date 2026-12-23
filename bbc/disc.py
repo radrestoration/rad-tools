@@ -21,6 +21,7 @@ Loader steps (loader.s runs them; a final START is added):
     ('unpack', src, dst, bank)            LZ4 block (disc.lz4 format of AB's lz4pack) at src to dst, bank 0 = main RAM   (needs unpack=True)
     ('shadow',)                           main $3000-$7FFF copied into the shadow screen                                 (needs shadow=True)
     ('call', addr, bank)                  JSR addr with `bank` paged in                                                 (needs call=True)
+    ('vdu', bytes)                        the bytes (1 to 255) to OSWRCH, e.g. a palette before a loading picture
 `<path>` is the file name as the OS needs it: qualify='never' bare names (a single-sided disc), 'other' only ':2.NAME' for side 2, 'always' ':0.NAME' / ':2.NAME'.
 The loader options (loader(...)): org, start, start_bank, mode (VDU mode, 0 = none), cursor_off, check (refuse a non-Master; the message is `nomaster`),
 hello (text after the mode change), lostflag (an address set to 0), buf (a page for the shadow copy), zp (15 bytes of zero page, default $70), limit (the loader must end below it).
@@ -51,6 +52,9 @@ def step_bytes(step, path):
     if k == 'start': return b'\x02'
     if k == 'shadow': return b'\x03'
     if k == 'call': return b'\x04' + step[1].to_bytes(2, 'little') + bytes([step[2]])
+    if k == 'vdu':
+        b = bytes(step[1]); assert 1 <= len(b) <= 255, 'a vdu step takes 1 to 255 bytes'
+        return b'\x05' + bytes([len(b)]) + b
     raise ValueError(f'unknown loader step {step!r}')
 
 
@@ -69,7 +73,7 @@ def assemble_loader(steps, path, org, start, start_bank=0, mode=0, cursor_off=Fa
     """the loader program for `steps` (a START step is added), assembled at `org`; -> bytes"""
     kinds = {s[0] for s in steps}
     steps = list(steps) + [('start',)]
-    unpack, shadow, call = 'unpack' in kinds, 'shadow' in kinds, 'call' in kinds
+    unpack, shadow, call, vdu = 'unpack' in kinds, 'shadow' in kinds, 'call' in kinds, 'vdu' in kinds
     if shadow and not buf: raise ValueError('a shadow step needs buf= (a free page)')
     cc = cc65 or _cc65()
     ca65, ld65 = (f'{cc}/bin/ca65', f'{cc}/bin/ld65') if cc else ('ca65', 'ld65')
@@ -79,7 +83,7 @@ def assemble_loader(steps, path, org, start, start_bank=0, mode=0, cursor_off=Fa
     text.append('.endmacro')
     params = ''.join(f'{k} = {v}\n' for k, v in (('ORG', f'${org:04X}'), ('START', f'${start:04X}'), ('START_BANK', start_bank), ('BUF', f'${buf:04X}'), ('ZP', f'${zp:02X}'),
         ('CHECK', int(bool(check))), ('MODE', mode), ('CURSOR_OFF', int(bool(cursor_off))), ('HAVE_HELLO', int(bool(hello))), ('LOSTFLAG', f'${lostflag:04X}'),
-        ('HAVE_UNPACK', int(unpack)), ('HAVE_SHADOW', int(shadow)), ('HAVE_CALL', int(call)))) + '\n'.join(text) + '\n'
+        ('HAVE_UNPACK', int(unpack)), ('HAVE_SHADOW', int(shadow)), ('HAVE_CALL', int(call)), ('HAVE_VDU', int(vdu)))) + '\n'.join(text) + '\n'
     size = (limit - org) if limit else 0x400
     with tempfile.TemporaryDirectory() as d:
         open(f'{d}/loaderparams.inc', 'w').write(params)
