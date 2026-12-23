@@ -9,7 +9,7 @@
 ; this file and puts the result on the disc.  From the Altered Beast loader (steps 0-2, LZ4) and Populous's (3, 4).
 ;
 ; loaderparams.inc defines:  ORG (where it runs), START, START_BANK (0 = none), BUF (a page used by SHADOW), ZP (a block of 15 bytes of
-; zero page), and the options CHECK (refuse a machine that is not a Master), MODE (a VDU mode to select, 0 = none), CURSOR_OFF,
+; zero page), and the options CHECK (refuse a machine that is not a Master), MODE (a VDU mode to select, 0 = none), NO_INTERLACE (*TV 0,1 before the mode change), CURSOR_OFF,
 ; HAVE_HELLO, LOSTFLAG (an address that gets a 0, 0 = none), HAVE_UNPACK, HAVE_SHADOW, HAVE_CALL, and the macro LOADER_TEXTS (the strings).
 .setcpu "6502"
 .include "loaderparams.inc"
@@ -52,6 +52,12 @@ ok:
         sta LOSTFLAG
 .endif
 .if MODE
+.if NO_INTERLACE
+        lda #144                ; *TV 0,1: interlace off (it takes effect at the mode change below), so one-line detail does not twitter
+        ldx #0
+        ldy #1
+        jsr OSBYTE
+.endif
         lda #22
         jsr OSWRCH
         lda #MODE

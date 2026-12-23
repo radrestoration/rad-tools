@@ -22,7 +22,7 @@ Loader steps (loader.s runs them; a final START is added):
     ('shadow',)                           main $3000-$7FFF copied into the shadow screen                                 (needs shadow=True)
     ('call', addr, bank)                  JSR addr with `bank` paged in                                                 (needs call=True)
 `<path>` is the file name as the OS needs it: qualify='never' bare names (a single-sided disc), 'other' only ':2.NAME' for side 2, 'always' ':0.NAME' / ':2.NAME'.
-The loader options (loader(...)): org, start, start_bank, mode (VDU mode, 0 = none), cursor_off, check (refuse a non-Master; the message is `nomaster`),
+The loader options (loader(...)): org, start, start_bank, mode (VDU mode, 0 = none), no_interlace (*TV 0,1 before the mode change: no interlace), cursor_off, check (refuse a non-Master; the message is `nomaster`),
 hello (text after the mode change), lostflag (an address set to 0), buf (a page for the shadow copy), zp (15 bytes of zero page, default $70), limit (the loader must end below it).
 """
 import os, subprocess, sys, tempfile
@@ -64,7 +64,7 @@ def _script_inc(steps, path):
     return '\n'.join(out) + '\n'
 
 
-def assemble_loader(steps, path, org, start, start_bank=0, mode=0, cursor_off=False, check=True, nomaster='This version needs a BBC Master', hello=None,
+def assemble_loader(steps, path, org, start, start_bank=0, mode=0, no_interlace=False, cursor_off=False, check=True, nomaster='This version needs a BBC Master', hello=None,
                     lostflag=0, buf=0, zp=0x70, limit=None, cc65=None):
     """the loader program for `steps` (a START step is added), assembled at `org`; -> bytes"""
     kinds = {s[0] for s in steps}
@@ -78,7 +78,7 @@ def assemble_loader(steps, path, org, start, start_bank=0, mode=0, cursor_off=Fa
     if hello: text.append('hello: .byte "%s",13,10,0' % hello)
     text.append('.endmacro')
     params = ''.join(f'{k} = {v}\n' for k, v in (('ORG', f'${org:04X}'), ('START', f'${start:04X}'), ('START_BANK', start_bank), ('BUF', f'${buf:04X}'), ('ZP', f'${zp:02X}'),
-        ('CHECK', int(bool(check))), ('MODE', mode), ('CURSOR_OFF', int(bool(cursor_off))), ('HAVE_HELLO', int(bool(hello))), ('LOSTFLAG', f'${lostflag:04X}'),
+        ('CHECK', int(bool(check))), ('MODE', mode), ('NO_INTERLACE', int(bool(no_interlace))), ('CURSOR_OFF', int(bool(cursor_off))), ('HAVE_HELLO', int(bool(hello))), ('LOSTFLAG', f'${lostflag:04X}'),
         ('HAVE_UNPACK', int(unpack)), ('HAVE_SHADOW', int(shadow)), ('HAVE_CALL', int(call)))) + '\n'.join(text) + '\n'
     size = (limit - org) if limit else 0x400
     with tempfile.TemporaryDirectory() as d:
