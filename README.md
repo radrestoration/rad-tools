@@ -39,6 +39,7 @@ Shared build tools for the Rad Restoration retro ports.
 | [`common/beebasm2ca65.py`](common/beebasm2ca65.py) | Translator from beebasm source to ca65 (Galaforce 2's and CrazeeRider's, merged). Both games' whole BBC builds, translated, assemble to the same bytes as beebasm's. |
 | [`common/levelselect.py`](common/levelselect.py) | Start a game at any level. |
 | [`common/asm/bbc_mode2_text.s`](common/asm/bbc_mode2_text.s) | ca65: text on a BBC MODE 2 shadow screen in the port's own font, no OS text (from the Populous port). |
+| [`common/asm/bbc_mode2_ptext.s`](common/asm/bbc_mode2_ptext.s) | ca65: the same with a proportional font (pixel positions, glyph widths; each glyph clears its columns so text drawn over text of the same width replaces it). |
 | [`common/pds2ca65/`](common/pds2ca65/) | Translator from PDS (P.D.Systems 6502 cross assembler) source to ca65, and its linker. Has its own README and tests. |
 | [`bbc/dfs.py`](bbc/dfs.py) | BBC DFS `.ssd` / double-sided `.dsd` writer (catalogue in the order DFS expects), placing files on the two sides within DFS's limits (31 files, 800 sectors a side), and a reader for tests.  From a Makefile: `dfs.py OUT.ssd --title T --boot N NAME=PATH@LOAD[@EXEC] ...`. |
 | [`bbc/disc.py`](bbc/disc.py) | BBC disc builder driven by a small description in the port (files, load addresses, sides, loader steps): places files on one or two sides, assembles the shared loader for each step list, writes the `.ssd` / `.dsd`, and the name tables a game reads. |
