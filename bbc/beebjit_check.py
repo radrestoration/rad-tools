@@ -18,6 +18,7 @@ The script (one command a line, '#' starts a comment; paths are in the port's fo
     wait SECONDS                  run SECONDS more
     key NAME [SECONDS]            hold a key (default 0.1 s), then let go: A-Z, 0-9, SPACE, RETURN, ESCAPE, SHIFT, CTRL, TAB, DELETE,
                                   UP, DOWN, LEFT, RIGHT, F0-F9, or one character; KEY+KEY holds both
+    poke ADDR BYTE...             write bytes (hex) into memory as the CPU sees it now (e.g. a game's variable, to reach a state sooner)
     shot NAME [dots N]            run to the end of the frame, take the screen and compare it with NAME from the last good run (dots: see
                                   common/shotcmp.py)
 
@@ -94,6 +95,7 @@ def main():
                 cmds.extend(f'keydown {c}' for c in codes)
                 run_to(t + int(float(f[2] if len(f) > 2 else 0.1) * HZ))
                 cmds.extend(f'keyup {c}' for c in codes)
+            elif op == 'poke': cmds.append('writem ' + ' '.join(f[1:]))     # poke ADDR BYTE... (hex): into memory as the CPU sees it
             elif op == 'shot':
                 dots = int(f[3]) if len(f) > 3 and f[2] == 'dots' else None
                 path = os.path.join(tmp, f'{len(shots)}.bgra')
