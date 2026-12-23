@@ -39,7 +39,8 @@ These are Peter's standing rules.  They hold for every port and every session, u
   game source, so a move fails the build (Iridis Alpha).  With `ca65 -i` the constant needs a different name from the label.
 - **`cld` in interrupt handlers.**  The NMOS 6502 keeps D set into an interrupt: if the main code uses `sed` (BCD scores), an IRQ that adds (timers) gets wrong sums unless it
   starts with `cld` (Tutankhamen).
-- **Zero BSS at start.**  Marks a renderer left in memory from LOAD changed the screens whenever code moved (Tutankhamen).  The templates do not zero BSS yet (see Open items).
+- **Zero BSS at start.**  Marks a renderer left in memory from LOAD changed the screens whenever code moved (Tutankhamen).  The `bbc2c64` template's `main.s` does it:
+  zero page and BSS, with `lda #0` / `tay` right before the loop (Block Blitz loaded A with the pointer's high byte and filled BSS with that).
 - **One game, a small interface per machine.**  Keep the game in one file and put each machine behind a few calls and constants (Tutankhamen: `plat_init`, `key`, `joy`, `cls`,
   the render box, a `TEXT_COLUMN` macro, `KEY_*` in `c64.inc` / `vic20.inc`).  The VIC-20 port then needed no change to game logic.
 - **Removing a machine's conditionals from shared code.**  Strip the `.ifdef X / .else / .endif` blocks with a script, then check the other machine's PRG is byte for byte the
@@ -251,7 +252,7 @@ Imogen took RUN-to-first-room from 64 s to 27 s.  None of this is in the kit yet
 - A fast loader for the C64 kit: move Imogen's (drive code, C64 side, the streaming LZ and its packer `tools/lz.py`) into `c64/` and `pack/`, keeping the KERNAL fallback.
 - The `c642bbc` template should take the shape in "Repo shape for a c64-on-bbc port": a plain Makefile with no `tools/make_disc.py`, `build_logic.py` or stand-ins, and no `upstream/`.
 - The `bbc2c64` template should follow Stryker's Run's Makefile: the whole build in ca65 / ld65 and `$(RAD_D64)`, data a script made once committed as `.inc` in `src/`, no
-  `tools/make_d64.py`, stand-ins or simulator smoke test, `make test` running the VICE checks, and no `bbc/` folder for the original.  It should also zero BSS at start.
+  `tools/make_d64.py`, stand-ins or simulator smoke test, `make test` running the VICE checks, and no `bbc/` folder for the original.
 - BBC SOUND / ENVELOPE on the SID: `c64/bbcsnd.s` (ca65) serves Tutankhamen and Block Blitz.  Imogen's `src/c64/sound.asm` is a second, different driver (beebasm,
   OSWORD 7/8 entry, four channels, envelopes set at run time, the SID's attack timed from the BBC's, a SID shadow for `sidlog`).  Bringing those into `bbcsnd.s` would
   change how both type-ins sound, so it waits for a port that needs them; a beebasm port can't `.include` the ca65 file as it is.
