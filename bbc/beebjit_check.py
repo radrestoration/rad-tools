@@ -13,6 +13,8 @@ same beebjit: screens are compared exactly (common/shotcmp.py).
 The script (one command a line, '#' starts a comment; paths are in the port's folder):
     machine master                master (default: Master 128, MOS 3.20), mos35, compact, or b (Model B)
     swram BANK                    make ROM bank BANK (hex) sideways RAM (a Model B game that needs it; once a bank)
+    writeable [keep]              the disc is not write protected (a game that saves to it); keep: what it writes goes into the disc image
+                                  file too (use a copy), so a later run can read it
     boot build/game.ssd           the disc in drive 0, booted with Shift+Break
     at SECONDS                    run until SECONDS after power-on
     wait SECONDS                  run SECONDS more
@@ -87,6 +89,7 @@ def main():
                 if f[1] not in MACHINES: raise ValueError(f'line {n}: machine {f[1]}: one of {", ".join(MACHINES)}')
                 machine = f[1]
             elif op == 'swram': extra += ['-swram', f[1]]
+            elif op == 'writeable': extra += ['-writeable'] + (['-mutable'] if f[1:2] == ['keep'] else [])
             elif op == 'boot': disc = os.path.join(folder, f[1])
             elif op == 'at': run_to(int(float(f[1]) * HZ))
             elif op == 'wait': run_to(t + int(float(f[1]) * HZ))
