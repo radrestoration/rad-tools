@@ -176,6 +176,10 @@ These are Peter's standing rules.  They hold for every port and every session, u
   frame interrupt with the matrix and XSCROLL, so they move with the characters.  Make each frame's image once and keep it (two
   stores cover walking): building it every loop cost more than the sprites saved.  Several sprite layers give more colours
   (Castle Quest: three layers, six sprites, for green, red, purple, white and black edges).
+- **Once the player is a sprite, its unplot is mostly wasted.**  Castle Quest put the tiles back under the player every loop (a third of
+  the game's work in a loop); with only the chunks drawn behind the scenery in the BBC screen, the unplot hook returns at once when
+  there are none (17 to 19 frames a second).  Time each loop in VICE before moving work from one to another: only a loop that waits
+  has room, and Castle Quest's busy loop already used the quiet one's spare time.
 - **The game's I/O writes land in C64 RAM.**  Castle Quest writes the CRTC at `$FE00`/`$FE01`; C64 code that grew past `$FDFF` was
   overwritten.  List every `sta $FExx` (and other BBC I/O) in the game and keep those bytes out of the C64 side's memory map.  Keep
   OS ROM tables the game reads at their BBC addresses (`$C375`: the 640 multiplication table).
