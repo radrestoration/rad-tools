@@ -169,6 +169,16 @@ These are Peter's standing rules.  They hold for every port and every session, u
 - **A 1 MHz C64 runs a 2 MHz BBC game's drawing at half speed.**  Castle Quest scrolls at about 13.5 frames a second against 25: the
   game's own edge plotting and mover replot take most of a loop before any C64 work.  Measure with a loop profile in the simulator
   (dump at the loop label, run `sim6502` to the next, with the frame waits and the CIA timer modelled) before guessing.
+- **The player as hardware sprites over a character presenter (Castle Quest, 13.5 to 15.5 frames a second).**  Hook the game's
+  plot and unplot; know the player by its frame (chunk list) pointers, not by X, which other callers use for other things.  Send the
+  chunks drawn in front to the sprites and keep the ones drawn behind the scenery in the BBC screen, where they show through the
+  sprites' empty pixels.  Place the sprites from the top left chunk's screen address against the CRTC start, and set them in the
+  frame interrupt with the matrix and XSCROLL, so they move with the characters.  Make each frame's image once and keep it (two
+  stores cover walking): building it every loop cost more than the sprites saved.  Several sprite layers give more colours
+  (Castle Quest: three layers, six sprites, for green, red, purple, white and black edges).
+- **The game's I/O writes land in C64 RAM.**  Castle Quest writes the CRTC at `$FE00`/`$FE01`; C64 code that grew past `$FDFF` was
+  overwritten.  List every `sta $FExx` (and other BBC I/O) in the game and keep those bytes out of the C64 side's memory map.  Keep
+  OS ROM tables the game reads at their BBC addresses (`$C375`: the 640 multiplication table).
 
 ## VIC-20 (Tutankhamen)
 
