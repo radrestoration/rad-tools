@@ -161,7 +161,12 @@ These are Peter's standing rules.  They hold for every port and every session, u
   (25 frames a second) wastes most of a frame twice when each wait is a C64 frame.  Pace the loop at its top (two syncs since the last
   loop began) and make the second call not wait (Castle Quest `present_loop` / `present_nowait`); keep plain OSBYTE &13 waiting for
   the next sync for a game's own delays.
-- **A 1 MHz C64 runs a 2 MHz BBC game's drawing at half speed.**  Castle Quest scrolls at about 10 frames a second against 25: the
+- **Scrolling a character-mode presenter (Castle Quest, 10 to 13.5 frames a second).**  The edge a scrolling game draws lands under the
+  right border: draw it with no compare or mark and work that column out when the view moves onto it.  Hand the matrix swap, XSCROLL
+  and the colour RAM move to the frame interrupt in one go (set them with `sei`), so the main code never waits for it.  Move colour
+  RAM eight bytes a pass.  A loop profile in `sim6502` with the interrupt run each frame and the joystick held was the only
+  measure that agreed with VICE.
+- **A 1 MHz C64 runs a 2 MHz BBC game's drawing at half speed.**  Castle Quest scrolls at about 13.5 frames a second against 25: the
   game's own edge plotting and mover replot take most of a loop before any C64 work.  Measure with a loop profile in the simulator
   (dump at the loop label, run `sim6502` to the next, with the frame waits and the CIA timer modelled) before guessing.
 
