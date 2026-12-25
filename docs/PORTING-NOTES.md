@@ -91,7 +91,7 @@ These are Peter's standing rules.  They hold for every port and every session, u
   software renderer's first full screen can take 20+ emulated seconds, so a black early shot may be timing, not a bug (Iridis Alpha).  `swram BANK` gives a Model B game
   sideways RAM.
 
-## BBC to C64 (Galaforce 1 and 2, CrazeeRider, Glider, Stryker's Run, Imogen, Tutankhamen)
+## BBC to C64 (Galaforce 1 and 2, CrazeeRider, Glider, Stryker's Run, Imogen, Tutankhamen, Castle Quest)
 
 - **Pixels.**  A BBC MODE 5 byte holds 4 pixels with each pixel's two bits in different nibbles (pixel n: bit 7-n and bit 3-n); the C64 multicolour byte keeps them side by
   side.  Both lay a bitmap out in 8-byte cells, so a conversion is a per-byte bit shuffle with no reordering (`common/modes.py`).  The colour numbers are kept and what they look
@@ -145,6 +145,44 @@ These are Peter's standing rules.  They hold for every port and every session, u
   and no room on the unexpanded machine for a general driver, so each plays just the game's few sounds (see VIC-20 below).
 - **BBC BASIC quirks to copy.**  `LEFT$` with a negative count gives the whole string (a six-digit score prints with "00000" in front); a missing array match ends the original
   with an error, so guard it and say so in the notes.
+
+- **A MODE 2 game in character mode (Castle Quest).**  A hardware-scrolled MODE 2 game can run unchanged on its own BBC screen at $3000, with
+  its 8-byte drawing loops swapped for calls that draw the same bytes and queue the pair of cells they changed.  Two byte columns by
+  8 lines are one multicolour character; a screen needs 25-70 different ones, so a 255-character cache keyed by the 16 bytes works.
+  Hash with a Pearson table (a rotate-and-XOR hash cancels a cell against an identical twin: most bricks), sweep the characters no
+  matrix shows when it fills (a full flush costs about 45 frames to rebuild), and give the empty pair a fixed character.  Column 39
+  is always under the border in 38-column mode: never work it out.
+- **Mark the pair the 8 bytes end in too.**  A drawing loop at `(addr),y` for y = 0-7 runs into the next pair when `addr & 15` is 9 or
+  more.
+- **OSWRCH must not keep X / Y where the drawing code works.**  Castle Quest's text routine reused the temporaries OSWRCH saved the
+  caller's registers in, so `write_string` printed garbage and never ended; and an interrupt that reads keys needs its own
+  temporaries too, or it changes an OSBYTE caller's X / Y.
+- **Two OSBYTE &13 calls a loop.**  A BBC game that waits for the sync at the top of its loop and again before it moves the CRTC start
+  (25 frames a second) wastes most of a frame twice when each wait is a C64 frame.  Pace the loop at its top (two syncs since the last
+  loop began) and make the second call not wait (Castle Quest `present_loop` / `present_nowait`); keep plain OSBYTE &13 waiting for
+  the next sync for a game's own delays.
+- **Scrolling a character-mode presenter (Castle Quest, 10 to 13.5 frames a second).**  The edge a scrolling game draws lands under the
+  right border: draw it with no compare or mark and work that column out when the view moves onto it.  Hand the matrix swap, XSCROLL
+  and the colour RAM move to the frame interrupt in one go (set them with `sei`), so the main code never waits for it.  Move colour
+  RAM eight bytes a pass.  A loop profile in `sim6502` with the interrupt run each frame and the joystick held was the only
+  measure that agreed with VICE.
+- **A 1 MHz C64 runs a 2 MHz BBC game's drawing at half speed.**  Castle Quest scrolls at about 13.5 frames a second against 25: the
+  game's own edge plotting and mover replot take most of a loop before any C64 work.  Measure with a loop profile in the simulator
+  (dump at the loop label, run `sim6502` to the next, with the frame waits and the CIA timer modelled) before guessing.
+- **The player as hardware sprites over a character presenter (Castle Quest, 13.5 to 15.5 frames a second).**  Hook the game's
+  plot and unplot; know the player by its frame (chunk list) pointers, not by X, which other callers use for other things.  Send the
+  chunks drawn in front to the sprites and keep the ones drawn behind the scenery in the BBC screen, where they show through the
+  sprites' empty pixels.  Place the sprites from the top left chunk's screen address against the CRTC start, and set them in the
+  frame interrupt with the matrix and XSCROLL, so they move with the characters.  Make each frame's image once and keep it (two
+  stores cover walking): building it every loop cost more than the sprites saved.  Several sprite layers give more colours
+  (Castle Quest: three layers, six sprites, for green, red, purple, white and black edges).
+- **Once the player is a sprite, its unplot is mostly wasted.**  Castle Quest put the tiles back under the player every loop (a third of
+  the game's work in a loop); with only the chunks drawn behind the scenery in the BBC screen, the unplot hook returns at once when
+  there are none (17 to 19 frames a second).  Time each loop in VICE before moving work from one to another: only a loop that waits
+  has room, and Castle Quest's busy loop already used the quiet one's spare time.
+- **The game's I/O writes land in C64 RAM.**  Castle Quest writes the CRTC at `$FE00`/`$FE01`; C64 code that grew past `$FDFF` was
+  overwritten.  List every `sta $FExx` (and other BBC I/O) in the game and keep those bytes out of the C64 side's memory map.  Keep
+  OS ROM tables the game reads at their BBC addresses (`$C375`: the 640 multiplication table).
 
 ## VIC-20 (Tutankhamen)
 

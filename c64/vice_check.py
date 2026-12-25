@@ -28,6 +28,7 @@ The script (one command a line, '#' starts a comment; paths are in the port's fo
                                   still count as the same: a starfield whose phase moves when the code before it changes
     hold DIR / release            hold the joystick until a later "release" (hold fire, then "until LABEL": catch code that runs during the press)
     peek ADDR [FILE.lbl] [N]      print N bytes (default 1) of C64 memory, for writing scripts
+    dump FILE ADDR LEN            save LEN bytes (decimal, or $hex) of C64 memory as the CPU sees it into FILE in the store, for a tool to read
     poke ADDR [FILE.lbl] BYTE ... write bytes (hex, with or without $) into memory from ADDR: a test hook, e.g. a key the port's own scan ORs
                                   in each frame, or a test started in a set place
     dpeek $ADDR [N]               the same in drive 8's memory (true drive emulation), for a fast loader's drive code
@@ -295,6 +296,11 @@ def main():
                 lbl = f[2] if len(f) > 2 and f[2].endswith('.lbl') else None
                 n = f[3:] if lbl else f[2:]
                 say(f'{f[1]}: ' + m.mem(address(f[1], lbl, folder), int(n[0]) if n else 1).hex(' '))
+            elif op == 'dump':                                             # dump FILE ADDR LEN: memory as the CPU sees it, into FILE in the store
+                a0, n = address(f[2], None, folder), int(f[3].lstrip('$'), 16) if f[3].startswith('$') else int(f[3])
+                data = b''.join(m.mem(a, min(0x1000, a0 + n - a)) for a in range(a0, a0 + n, 0x1000))
+                open(os.path.join(store, f[1]), 'wb').write(data)
+                say(f'{f[1]}: {len(data)} bytes from ${a0:04X}')
             elif op == 'dpeek':                                            # drive 8's memory (true drive emulation)
                 say(f'drive {f[1]}: ' + m.mem(int(f[1].lstrip('$'), 16), int(f[2]) if len(f) > 2 else 1, 1).hex(' '))
             elif op == 'dregs':
