@@ -115,6 +115,13 @@ These are Peter's standing rules.  They hold for every port and every session, u
 - **Keys and joystick.**  BBC INKEY numbers become a CIA 1 matrix table generated from a list (Galaforce 2 `make_keys.py`); the joystick is port 2.
 - **Loading.**  Loading screens made from the original disc's screens, a KERNAL loader chain (`c64/loader/kload.s`) and a d64 (`c64/d64.py`).  The fast loader is in
   Imogen, not the kit yet; see Loading (C64) below.
+- **A BBC disc's intro on the C64** (Castle Quest `tools/intro_convert.py`, `src/c64/intro.s`).  Read the files off the .ssd and work out
+  each screen from the BASIC (`bbc/detok.py`) rather than screenshots.  MODE 7 pages become text screens in the C64's own characters
+  (teletext colours mapped; change key names such as ESCAPE to the C64's).  A MODE 1 title with a palette split is a hires bitmap: each cell
+  takes its commonest colour, and the colours that lose go in hardware sprites, multiplexed in bands at raster lines (Castle Quest: 46
+  sprites, 8 pixels lost).  A tune fed to the BBC's sound queues from an event handler plays at times the queues set (4 notes a channel,
+  sync, a stall when full): run that model in Python and store each note's start, then play them with `bbcsnd.s`.  Run the intro before
+  the game's segments are copied and put it where the game's data goes later, so it costs no memory.
 - **Releases.**  The zip holds the d64, a game-only PRG and the README; `run.sh` starts VICE with the right model for PAL / NTSC.
 - **A BBC MOS layer for beebasm games.**  Keep the upstream build, add a `--target c64` flag, build in a copy of the tree so the BBC image stays byte-identical, and answer
   OSBYTE / OSWORD / OSWRCH / OSFILE / IRQ1V from a small MOS (Imogen's at `&6200`; its `mos.asm` is the model).  MODE 4 is the C64 hires layout, so screen code needs only
@@ -207,6 +214,10 @@ These are Peter's standing rules.  They hold for every port and every session, u
 ## Loading (C64)
 
 Imogen took RUN-to-first-room from 64 s to 27 s.  None of this is in the kit yet (Open items); Imogen's files are the reference.
+
+- **The cheap step: pack the PRG.**  With no fast loader, `c64/sfx.s` (see c64/README) makes the linked PRG self-unpacking: Castle Quest's
+  43K (the filled gaps between its segments included) went to 28.7K, 171 blocks to 113, about 80 s to 53 s to the first screen in VICE,
+  plus 3 s to unpack.  Link the whole image raw first (fill the gaps), then pack; data that is already LZ4 (Castle Quest's intro) does not shrink again.
 
 - **A 1-bit fast loader with no cycle counting.**  The C64 owns CLK, the drive owns DATA; each bit moves on a C64 CLK edge, the drive answers within about 15 cycles and the C64
   reads after a fixed 20-cycle gap, so bad lines and C64 timing do not matter.  Detect the drive with M-R `$E5C6` ('4' 1541, '7' 1570/1571), else fall back to the KERNAL.  Upload with

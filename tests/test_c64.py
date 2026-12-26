@@ -172,6 +172,28 @@ def test_kload():
     print('  kload: SETNAM / SETLFS / LOAD of the next PRG from the disk, then jumps to its entry')
 
 
+def test_sfx():
+    """c64/sfx.s: a self-unpacking PRG (bbc/lz4pack.py -o) unpacks its program byte for byte and runs it"""
+    sys.path.insert(0, f'{RAD}/bbc'); import lz4pack, random
+    from sim6502 import CPU
+    rnd = random.Random(7)
+    body = bytes(rnd.choice(b'\x00\x00\xA9\x8D\x20\x60ABC') for _ in range(30000)) + bytes(9000) + os.urandom(2000)
+    raw = prg.prg(0x0801, body)
+    with tempfile.TemporaryDirectory() as d:
+        open(f'{d}/raw.prg', 'wb').write(raw)
+        subprocess.run([sys.executable, f'{RAD}/bbc/lz4pack.py', '-o', f'{d}/sfx.lz4', '--skip', '2', '--inc', f'{d}/sfx.inc', f'{d}/raw.prg'], check=True, capture_output=True)
+        subprocess.run([f'{CC}/ca65', '-D', 'SFX_RUN=$4000', '-I', d, '-I', f'{RAD}/bbc', '--bin-include-dir', d, '-o', f'{d}/sfx.o', f'{RAD}/c64/sfx.s'], check=True, capture_output=True, text=True)
+        subprocess.run([f'{CC}/ld65', '-C', f'{RAD}/c64/sfx.cfg', '-o', f'{d}/sfx.prg', f'{d}/sfx.o'], check=True, capture_output=True, text=True)
+        packed = open(f'{d}/sfx.prg', 'rb').read()
+    assert packed[:2] == b'\x01\x08' and len(packed) < len(raw)
+    c = CPU(); c.m[0x0801:0x0801 + len(packed) - 2] = packed[2:]; c.pc = 0x080D; c.sp = 0xF0
+    for _ in range(20_000_000):
+        c.step()
+        if c.pc == 0x4000: break
+    assert c.pc == 0x4000 and bytes(c.m[0x0801:0x0801 + len(body)]) == body and c.m[1] == 0x37 and not c.i
+    print(f'  sfx: {len(raw)} bytes packed to {len(packed)}, unpacked byte for byte in {c.cycles / 985248:.1f} s (PAL), $01 = $37, then run')
+
+
 if __name__ == '__main__':
-    for t in (test_target_timing_numbers, test_timing_s, test_sid, test_bbcsnd, test_d64_prg, test_kload): t()
+    for t in (test_target_timing_numbers, test_timing_s, test_sid, test_bbcsnd, test_d64_prg, test_kload, test_sfx): t()
     print('OK')
