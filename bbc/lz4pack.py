@@ -49,6 +49,22 @@ def decompress(blob, track=None):
         worst = max(worst, len(out) - i)
     return bytes(out), worst                    # worst = the most the output ever runs ahead of the input (for in-place unpacking)
 if __name__ == '__main__':
+    # lz4pack.py FILE ...                     report each file's packed size
+    # lz4pack.py -o OUT [--skip N] [--inc INC] FILE   pack FILE (less its first N bytes: 2 for a PRG's load address) into OUT; INC: a ca65
+    #                                                  include with the sizes (LZ_RAW, LZ_PACKED, LZ_AHEAD), for c64/sfx.s's check
     import sys
-    for f in sys.argv[1:]:
-        d = open(f, 'rb').read(); z = compress(d); back, w = decompress(z); assert back == d; print(f, len(d), '->', len(z), f'(runs ahead by up to {w})')
+    a = sys.argv[1:]
+    if a[:1] == ['-o']:
+        out = a[1]; a = a[2:]; skip = 0
+        inc = None
+        while a[:1] in (['--skip'], ['--inc']):
+            if a[0] == '--skip': skip = int(a[1])
+            else: inc = a[1]
+            a = a[2:]
+        d = open(a[0], 'rb').read()[skip:]; z = compress(d); back, w = decompress(z); assert back == d
+        open(out, 'wb').write(z)
+        if inc: open(inc, 'w').write(f'; {a[0]} packed by lz4pack.py\nLZ_RAW = {len(d)}\nLZ_PACKED = {len(z)}\nLZ_AHEAD = {w}\n')
+        print(a[0], len(d), '->', out, len(z), f'(runs ahead by up to {w})')
+    else:
+        for f in a:
+            d = open(f, 'rb').read(); z = compress(d); back, w = decompress(z); assert back == d; print(f, len(d), '->', len(z), f'(runs ahead by up to {w})')

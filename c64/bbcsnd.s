@@ -15,6 +15,9 @@
 ;   snd_flush1       SOUND &0011,0,0,0: channel 1 emptied and silent (Block Blitz)              } them before this file is included
 ;   snd_cs           from the interrupt, once per centisecond
 ;   snd_mute         nonzero = sound off (*FX 210,1)
+;   snd_wave         channel 0's SID waveform: $80 noise (the default); a port whose tune uses three tone channels and no noise (Castle Quest's
+;                    title music) writes $40 here and puts the BBC's channel 3 on channel 0: a pulse voice with the tone pitches.  Write $80
+;                    back after (snd_init leaves it)
 ;
 ; The port supplies:
 ;   is_ntsc          bit 7 set on NTSC (the C64 ports use rad-tools c64/timing.s: is_ntsc = c64_ntsc)
@@ -62,7 +65,8 @@ s_vol:      .res 3              ; the level last given to the SID (0-15)
 .segment "RODATA"
 qbase:      .byte 0, 16, 32
 voff:       .byte 14, 0, 7      ; SID register offset of BBC channel 0, 1, 2
-wave:       .byte $80, $40, $40 ; noise, pulse, pulse
+wave:       .byte $80, $40, $40 ; noise, pulse, pulse (channel 0: see snd_wave)
+snd_wave = wave
 noise_hi:   .byte $50, $28, $14 ; BBC noise "high", "medium", "low"
 ; snd_envtab (the port's): T, PI1-3, PN1-3, AA, AD, AS, AR, ALA, ALD, has-pitch, 2 spare
 E_T = 0
@@ -86,6 +90,7 @@ snd_init:
         lda #$08
         sta $D403
         sta $D40A
+        sta $D411               ; (voice 3 too, for snd_wave)
         lda #$0F
         sta $D418
         ldx #2
@@ -385,6 +390,8 @@ set_freq:
         ldy voff,x
         cpx #0
         bne @tone
+        bit wave                ; channel 0 made a tone voice (snd_wave $40)?
+        bvs @tone
         lda s_pitch,x
         and #3
         cmp #3
