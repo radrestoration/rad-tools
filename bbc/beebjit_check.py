@@ -20,6 +20,7 @@ The script (one command a line, '#' starts a comment; paths are in the port's fo
     wait SECONDS                  run SECONDS more
     key NAME [SECONDS]            hold a key (default 0.1 s), then let go: A-Z, 0-9, SPACE, RETURN, ESCAPE, SHIFT, CTRL, TAB, DELETE,
                                   UP, DOWN, LEFT, RIGHT, F0-F9, or one character; KEY+KEY holds both
+    down NAME / up NAME           press a key and leave it held (a shot can be taken while it is down), then let it go
     poke ADDR BYTE...             write bytes (hex) into memory as the CPU sees it now (e.g. a game's variable, to reach a state sooner)
     dump FILE ADDR LEN            save memory (hex address and length) as the CPU sees it now into FILE (e.g. a screen, for a tool to read)
     shot NAME [dots N]            run to the end of the frame, take the screen and compare it with NAME from the last good run (dots: see
@@ -99,6 +100,7 @@ def main():
                 cmds.extend(f'keydown {c}' for c in codes)
                 run_to(t + int(float(f[2] if len(f) > 2 else 0.1) * HZ))
                 cmds.extend(f'keyup {c}' for c in codes)
+            elif op in ('down', 'up'): cmds.extend(f'key{op} {c}' for c in key_codes(f[1]))
             elif op == 'poke': cmds.append('writem ' + ' '.join(f[1:]))     # poke ADDR BYTE... (hex): into memory as the CPU sees it
             elif op == 'dump':                                  # dump FILE ADDR LEN (hex): memory as the CPU sees it now, into a file
                 cmds.append(f'savemem {os.path.join(folder, f[1])} {f[2]} {f[3]}')
