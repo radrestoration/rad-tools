@@ -218,7 +218,9 @@ chan:
         lda #0                  ; a fixed-amplitude note just stops
         sta s_active,x
         jmp voice_off
-@rel:   lda #1
+@rel:   lda qcount,x            ; a waiting note starts now, not a centisecond late: a queued tune keeps its tempo
+        bne @start
+        lda #1
         sta s_rel,x
         lda s_phase,x           ; (an envelope already finished stays so)
         cmp #4
